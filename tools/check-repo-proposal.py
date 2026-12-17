@@ -15,7 +15,6 @@ import re
 import subprocess
 import sys
 import tempfile
-from pathlib import Path
 
 # REAL gh repo list output for THIS command, captured verbatim 2026-08-30 on
 # this machine and neutralised to placeholders for publication (the sibling
@@ -29,19 +28,19 @@ REAL_GH_FIXTURE = (
     '{"description":"An example inventory database. ",'
     '"name":"example-inventory-db","repositoryTopics":null},'
     '{"description":"Python wrapper for a public data API: readable names '
-    'instead of raw codes, with batching and rate-limit handling. Installs as '
+    "instead of raw codes, with batching and rate-limit handling. Installs as "
     'example-fred-loader.",'
     '"name":"example-fred-loader",'
     '"repositoryTopics":[{"name":"api-wrapper"},{"name":"economics"},'
     '{"name":"fred"},{"name":"python"},{"name":"time-series"}]},'
     '{"description":"Python wrapper for another public data API: readable '
-    'names instead of raw endpoints and codes. Installs as example-census-'
+    "names instead of raw endpoints and codes. Installs as example-census-"
     'loader.",'
     '"name":"example-census-loader",'
     '"repositoryTopics":[{"name":"api-wrapper"},{"name":"census"},'
     '{"name":"open-data"},{"name":"python"}]},'
     '{"description":"Python toolkit for empirical research: regressions, '
-    'forecasting, and result output for papers. Installs as example-research-'
+    "forecasting, and result output for papers. Installs as example-research-"
     'toolkit.",'
     '"name":"example-research-toolkit",'
     '"repositoryTopics":[{"name":"econometrics"},{"name":"python"},'
@@ -60,14 +59,21 @@ def parse_proposal(text):
     for line in text.splitlines():
         if line.startswith("## "):
             repo = line[3:].strip()
-            sections[repo] = {"current": "", "proposed": "", "topics": [], "credit": None}
+            sections[repo] = {
+                "current": "",
+                "proposed": "",
+                "topics": [],
+                "credit": None,
+            }
         elif repo is not None and line.startswith("- "):
             body = line[2:].strip()
             for key in ("current", "proposed", "topics", "credit"):
                 if body.startswith(key + ":"):
-                    value = body[len(key) + 1:].strip()
+                    value = body[len(key) + 1 :].strip()
                     if key == "topics":
-                        sections[repo][key] = [t.strip() for t in value.split(",") if t.strip()]
+                        sections[repo][key] = [
+                            t.strip() for t in value.split(",") if t.strip()
+                        ]
                     else:
                         sections[repo][key] = value
                     break
@@ -96,14 +102,16 @@ def self_test():
         path = os.path.join(tmp, "fixture.md")
         with open(path, "w", encoding="utf-8") as f:
             f.write(fixture)
-        with open(path, "r", encoding="utf-8-sig") as f:
+        with open(path, encoding="utf-8-sig") as f:
             sections = parse_proposal(f.read())
     assert set(sections) == {"ExampleRepo", "EmptyRepo"}, set(sections)
     ex = sections["ExampleRepo"]
     assert ex["current"] == "Example Author, Sample Contributor", ex["current"]
     assert ex["proposed"] == "Does a thing for people", ex["proposed"]
     assert ex["topics"] == ["python", "data-tools", "api"], ex["topics"]
-    assert ex["credit"] == "Authors: Example Author and Sample Contributor", ex["credit"]
+    assert ex["credit"] == "Authors: Example Author and Sample Contributor", ex[
+        "credit"
+    ]
     em = sections["EmptyRepo"]
     assert em["current"] == "EMPTY", em["current"]
     assert em["proposed"] == "A tool that does the other thing", em["proposed"]
@@ -116,10 +124,16 @@ def self_test():
     # in-scope repos in the sample have non-empty descriptions.
     real = json.loads(REAL_GH_FIXTURE)
     gh_repos = {r["name"]: r["description"] for r in real}
-    assert set(gh_repos) >= {"example-fred-loader", "example-census-loader",
-                             "example-research-toolkit"}, set(gh_repos)
-    for name in ("example-fred-loader", "example-census-loader",
-                 "example-research-toolkit"):
+    assert set(gh_repos) >= {
+        "example-fred-loader",
+        "example-census-loader",
+        "example-research-toolkit",
+    }, set(gh_repos)
+    for name in (
+        "example-fred-loader",
+        "example-census-loader",
+        "example-research-toolkit",
+    ):
         assert gh_repos[name], gh_repos[name]
 
 
@@ -134,10 +148,12 @@ def main(argv):
         return 0
 
     ap = argparse.ArgumentParser()
-    ap.add_argument("--handle", required=True,
-                    help="GitHub login to list public repos for")
-    ap.add_argument("--proposal", required=True,
-                    help="path to the proposal markdown file")
+    ap.add_argument(
+        "--handle", required=True, help="GitHub login to list public repos for"
+    )
+    ap.add_argument(
+        "--proposal", required=True, help="path to the proposal markdown file"
+    )
     args = ap.parse_args(argv)
 
     try:
@@ -147,10 +163,16 @@ def main(argv):
         return 1
 
     gh_repo_list = [
-        "gh", "repo", "list", args.handle,
-        "--visibility", "public",
-        "--limit", "100",
-        "--json", "name,description,repositoryTopics",
+        "gh",
+        "repo",
+        "list",
+        args.handle,
+        "--visibility",
+        "public",
+        "--limit",
+        "100",
+        "--json",
+        "name,description,repositoryTopics",
     ]
 
     proc = subprocess.run(gh_repo_list, capture_output=True, text=True)
@@ -165,7 +187,7 @@ def main(argv):
 
     gh_repos = {r["name"]: r["description"] for r in repos}
 
-    with open(args.proposal, "r", encoding="utf-8-sig") as f:
+    with open(args.proposal, encoding="utf-8-sig") as f:
         sections = parse_proposal(f.read())
 
     problems = []
@@ -183,7 +205,9 @@ def main(argv):
         if not proposed:
             problems.append("%s: proposed is empty" % name)
         if len(proposed) > 100:
-            problems.append("%s: proposed is %d characters (max 100)" % (name, len(proposed)))
+            problems.append(
+                "%s: proposed is %d characters (max 100)" % (name, len(proposed))
+            )
         if EM_DASH in proposed:
             problems.append("%s: proposed contains an em dash" % name)
         if proposed == "KEEP" and current == "EMPTY":
@@ -193,7 +217,9 @@ def main(argv):
             problems.append("%s: has %d topics (need 3-6)" % (name, len(topics)))
         for t in topics:
             if not TOPIC_RE.match(t):
-                problems.append("%s: topic %r is not lowercase letters/digits/hyphens" % (name, t))
+                problems.append(
+                    "%s: topic %r is not lowercase letters/digits/hyphens" % (name, t)
+                )
         if current != "EMPTY":
             parts = [p.strip() for p in current.split(",")]
             pairs = [p for p in parts if PAIR_RE.match(p)]

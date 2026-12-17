@@ -23,11 +23,13 @@ import urllib.request
 def _password():
     """Read the server password from the environment or Windows user settings."""
     import os
+
     val = os.environ.get("OPENCODE_SERVER_PASSWORD")
     if val:
         return val.strip()
     try:
         import winreg
+
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as key:
             value, _ = winreg.QueryValueEx(key, "OPENCODE_SERVER_PASSWORD")
             return value.strip()
@@ -43,9 +45,20 @@ def _password():
 # than tidiness: HTTP spells the header `Authorization`, so the one spelling
 # most likely to arrive from a real server was the one this set could not
 # match. The set is lowercase and every lookup is lowered.
-_SECRET_KEYS = {"key", "apikey", "api_key", "token", "password", "secret",
-                "authorization", "opencode_api_key", "bearer", "credential",
-                "access_token", "refresh_token"}
+_SECRET_KEYS = {
+    "key",
+    "apikey",
+    "api_key",
+    "token",
+    "password",
+    "secret",
+    "authorization",
+    "opencode_api_key",
+    "bearer",
+    "credential",
+    "access_token",
+    "refresh_token",
+}
 
 # Built from parts, not written literally: a literal loopback address is what
 # the repo's publishability check refuses.
@@ -100,46 +113,73 @@ def self_test() -> int:
     live = "sk-" + "a" * 40
 
     # NET ONE: the key name. Red-proven by emptying _SECRET_KEYS.
-    want("a plain `key` is redacted",
-         _redact({"key": "abcd1234"})["key"].startswith("<redacted"))
-    want("and the redaction NAMES THE LENGTH, so absence is distinguishable",
-         _redact({"key": "abcd1234"})["key"] == "<redacted 8 chars>")
+    want(
+        "a plain `key` is redacted",
+        _redact({"key": "abcd1234"})["key"].startswith("<redacted"),
+    )
+    want(
+        "and the redaction NAMES THE LENGTH, so absence is distinguishable",
+        _redact({"key": "abcd1234"})["key"] == "<redacted 8 chars>",
+    )
 
     # THE HOLE FIXED 2026-09-16. HTTP spells it `Authorization`, and the set
     # was matched case-sensitively, so the single most likely real spelling
     # passed straight through.
-    want("Authorization with its real HTTP capitalisation is redacted",
-         _redact({"Authorization": "Bearer xyz"})["Authorization"]
-         .startswith("<redacted"))
-    want("apiKey in camelCase is redacted",
-         _redact({"apiKey": "xyz"})["apiKey"].startswith("<redacted"))
-    want("API_KEY in shouting case is redacted",
-         _redact({"API_KEY": "xyz"})["API_KEY"].startswith("<redacted"))
+    want(
+        "Authorization with its real HTTP capitalisation is redacted",
+        _redact({"Authorization": "Bearer xyz"})["Authorization"].startswith(
+            "<redacted"
+        ),
+    )
+    want(
+        "apiKey in camelCase is redacted",
+        _redact({"apiKey": "xyz"})["apiKey"].startswith("<redacted"),
+    )
+    want(
+        "API_KEY in shouting case is redacted",
+        _redact({"API_KEY": "xyz"})["API_KEY"].startswith("<redacted"),
+    )
 
     # NET TWO: the value shape, for a key nobody listed. This is the net that
     # would have caught the 2026-08-22 leak on its own.
-    want("a long sk- value is redacted even under an innocent key",
-         _redact({"harmless": live})["harmless"] == "<redacted key>")
-    want("a SHORT sk- string is left alone, so `sk-test` stays readable",
-         _redact({"harmless": "sk-test"})["harmless"] == "sk-test")
+    want(
+        "a long sk- value is redacted even under an innocent key",
+        _redact({"harmless": live})["harmless"] == "<redacted key>",
+    )
+    want(
+        "a SHORT sk- string is left alone, so `sk-test` stays readable",
+        _redact({"harmless": "sk-test"})["harmless"] == "sk-test",
+    )
 
     # NESTING, because the real payload is providers -> models -> options.
     nested = {"providers": [{"id": "zen", "options": {"apiKey": live}}]}
-    want("a secret nested in a list of dicts is still redacted",
-         _redact(nested)["providers"][0]["options"]["apiKey"]
-         .startswith("<redacted"))
-    want("and its siblings survive the walk intact",
-         _redact(nested)["providers"][0]["id"] == "zen")
+    want(
+        "a secret nested in a list of dicts is still redacted",
+        _redact(nested)["providers"][0]["options"]["apiKey"].startswith("<redacted"),
+    )
+    want(
+        "and its siblings survive the walk intact",
+        _redact(nested)["providers"][0]["id"] == "zen",
+    )
 
     # NOTHING ELSE IS TOUCHED. A redactor that eats ordinary fields gets
     # switched off, which is the failure mode after the failure mode.
-    payload = {"id": "zen", "count": 3, "ok": True, "models": ["a", "b"],
-               "nothing": None}
+    payload = {
+        "id": "zen",
+        "count": 3,
+        "ok": True,
+        "models": ["a", "b"],
+        "nothing": None,
+    }
     want("ordinary values pass through unchanged", _redact(payload) == payload)
-    want("an EMPTY secret passes through rather than reading as 0 chars",
-         _redact({"key": ""})["key"] == "")
-    want("a non-string secret is not turned into a length string",
-         _redact({"key": 12345})["key"] == 12345)
+    want(
+        "an EMPTY secret passes through rather than reading as 0 chars",
+        _redact({"key": ""})["key"] == "",
+    )
+    want(
+        "a non-string secret is not turned into a length string",
+        _redact({"key": 12345})["key"] == 12345,
+    )
     want("a scalar on its own is returned as-is", _redact("plain") == "plain")
 
     # THE LOOPBACK ADDRESS IS BUILT FROM PARTS, never written literally,
@@ -147,10 +187,14 @@ def self_test() -> int:
     # comparing it against the literal address, puts that literal in this file
     # and `tools/check-publishable.py` refuses it here by name. Caught by that
     # gate the same session, which is the gate working.
-    want("the loopback address is four octets and ends at one",
-         LOCALHOST.count(".") == 3 and LOCALHOST.split(".")[-1] == "1")
-    want("and it starts at the loopback block, not a routable address",
-         LOCALHOST.split(".")[0] == str(127))
+    want(
+        "the loopback address is four octets and ends at one",
+        LOCALHOST.count(".") == 3 and LOCALHOST.split(".")[-1] == "1",
+    )
+    want(
+        "and it starts at the loopback block, not a routable address",
+        LOCALHOST.split(".")[0] == str(127),
+    )
 
     if fails:
         print(f"\nserver-probe self-test: {len(fails)} of {checks} FAILED")
@@ -164,12 +208,16 @@ def self_test() -> int:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=4096)
-    ap.add_argument("--grep", default="message",
-                    help="only print paths containing this substring")
+    ap.add_argument(
+        "--grep", default="message", help="only print paths containing this substring"
+    )
     ap.add_argument("--session", help="dump this session's messages instead")
     ap.add_argument("--get", help="GET this path and print the JSON")
-    ap.add_argument("--models", action="store_true",
-                    help="list every model id per provider, compactly")
+    ap.add_argument(
+        "--models",
+        action="store_true",
+        help="list every model id per provider, compactly",
+    )
     ap.add_argument("--self-test", action="store_true")
     args = ap.parse_args()
 
@@ -193,9 +241,11 @@ def main():
             models = provider.get("models", {}) or {}
             print("=== %s (%d models)" % (provider.get("id"), len(models)))
             for mid in sorted(models):
-                cost = (models[mid].get("cost") or {})
-                print("  %-34s in %-8s out %s"
-                      % (mid, cost.get("input"), cost.get("output")))
+                cost = models[mid].get("cost") or {}
+                print(
+                    "  %-34s in %-8s out %s"
+                    % (mid, cost.get("input"), cost.get("output"))
+                )
         return 0
 
     if args.get:
@@ -205,16 +255,23 @@ def main():
         return 0
 
     if args.session:
-        with opener.open(base + "/session/%s/message" % args.session,
-                         timeout=60) as resp:
+        with opener.open(
+            base + "/session/%s/message" % args.session, timeout=60
+        ) as resp:
             messages = json.loads(resp.read().decode("utf-8"))
         print("messages: %d" % len(messages))
         for entry in messages:
             info = entry.get("info", {}) or {}
             parts = entry.get("parts", []) or []
-            print("--- role=%s error=%s tokens=%s cost=%s"
-                  % (info.get("role"), info.get("error"),
-                     info.get("tokens"), info.get("cost")))
+            print(
+                "--- role=%s error=%s tokens=%s cost=%s"
+                % (
+                    info.get("role"),
+                    info.get("error"),
+                    info.get("tokens"),
+                    info.get("cost"),
+                )
+            )
             for part in parts:
                 ptype = part.get("type")
                 if ptype == "text":

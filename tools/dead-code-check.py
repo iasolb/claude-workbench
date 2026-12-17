@@ -62,22 +62,26 @@ TEST_FN = re.compile(r"(self_?test|_proofs?$|_prove|_scenarios|redprove)")
 # called from a test, the refusal does not exist.
 GUARD_HINT = re.compile(
     r"^(verify|check|guard|refuse|reject|validate|assert|ensure|require)_"
-    r"|_(escapes?|guard|refused?|blocked)(_|$)|^is_")
+    r"|_(escapes?|guard|refused?|blocked)(_|$)|^is_"
+)
 
 # Assertion helpers this repo actually uses.
 ASSERT_FN = ("want", "check")
 
 # Names that ARE test scaffolding, so "only the test calls it" is the design.
-FIXTURE_FN = re.compile(r"(^_?(fake|fixture)|_fixture|_proof$|_rows$|^_put$|"
-                        r"^_order$|^_write_log$|^scenario$|^run_lane$)")
+FIXTURE_FN = re.compile(
+    r"(^_?(fake|fixture)|_fixture|_proof$|_rows$|^_put$|"
+    r"^_order$|^_write_log$|^scenario$|^run_lane$)"
+)
 
 SKIP_FILES = {"dead-code-check.py"}
 
 
 def module_of(path: pathlib.Path):
     try:
-        return ast.parse(path.read_text(encoding="utf-8", errors="replace"),
-                         filename=str(path))
+        return ast.parse(
+            path.read_text(encoding="utf-8", errors="replace"), filename=str(path)
+        )
     except (OSError, SyntaxError) as exc:
         return exc
 
@@ -85,7 +89,12 @@ def module_of(path: pathlib.Path):
 class Finding:
     def __init__(self, kind, file, line, what, why):
         self.kind, self.file, self.line, self.what, self.why = (
-            kind, file, line, what, why)
+            kind,
+            file,
+            line,
+            what,
+            why,
+        )
 
     def __repr__(self):
         return f"<{self.kind} {self.file}:{self.line} {self.what}>"
@@ -103,9 +112,11 @@ def _enclosing(tree):
             # worked, which is why the self-test caught it and a hand read of
             # the output would not have.
             owner[id(child)] = current
-            inner = (child.name
-                     if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef))
-                     else current)
+            inner = (
+                child.name
+                if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef))
+                else current
+            )
             walk(child, inner)
 
     owner[id(tree)] = ""
@@ -135,10 +146,13 @@ def collect(path: pathlib.Path):
     # reach it through an instance, so the name never appears. Two methods of a
     # duck-typed test double were the detector's first false positives, and a
     # noisy instrument is one nobody reads.
-    methods = {n.name for cls in ast.walk(tree)
-               if isinstance(cls, ast.ClassDef)
-               for n in cls.body
-               if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
+    methods = {
+        n.name
+        for cls in ast.walk(tree)
+        if isinstance(cls, ast.ClassDef)
+        for n in cls.body
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+    }
 
     # name -> (lineno, is_nested, parent_fn)
     defs: dict[str, tuple[int, bool, str]] = {}
@@ -191,42 +205,68 @@ def find_test_only_and_uncalled(path, defs, consts, uses):
     for name, where, _ in uses:
         by_name.setdefault(name, []).append(where)
 
-    for name, (line, nested, parent) in sorted(defs.items(), key=lambda kv: kv[1][0]):
+    for name, (line, nested, parent) in sorted(defs.items(), key=lambda kv: kv[1][0]):  # noqa: B007
         # TEST INFRASTRUCTURE IS NOT A FINDING. A proof function, a fixture
         # builder and the assertion helper itself are all called only by the
         # test BY DESIGN, and listing twenty of them buried the four real
         # findings on the first run.
-        if (nested or name.startswith("__") or name in ("main", "self_test")
-                or name in ASSERT_FN or TEST_FN.search(name)
-                or FIXTURE_FN.search(name)):
+        if (
+            nested
+            or name.startswith("__")
+            or name in ("main", "self_test")
+            or name in ASSERT_FN
+            or TEST_FN.search(name)
+            or FIXTURE_FN.search(name)
+        ):
             continue
         callers = [w for w in by_name.get(name, []) if w != name]
         if not callers:
             # Never referenced at all. `main` and dunders are excluded above, so
             # this is genuinely unreachable unless something reaches it by
             # string (getattr, a CLI dispatch table).
-            out.append(Finding(
-                "uncalled", rel, line, f"def {name}()",
-                "nothing in this file references it, so it cannot run"))
+            out.append(
+                Finding(
+                    "uncalled",
+                    rel,
+                    line,
+                    f"def {name}()",
+                    "nothing in this file references it, so it cannot run",
+                )
+            )
             continue
         if not test_file and all(_in_test(w, defs) for w in callers):
             kind = "test_only_guard" if GUARD_HINT.search(name) else "test_only"
-            why = ("only the self-test calls it, so what it refuses is never "
-                   "refused in a real run" if kind == "test_only_guard" else
-                   "only the self-test calls it")
+            why = (
+                "only the self-test calls it, so what it refuses is never "
+                "refused in a real run"
+                if kind == "test_only_guard"
+                else "only the self-test calls it"
+            )
             out.append(Finding(kind, rel, line, f"def {name}()", why))
 
     for name, line in sorted(consts.items(), key=lambda kv: kv[1]):
         readers = [w for w in by_name.get(name, [])]
         if not readers:
-            out.append(Finding(
-                "unread_const", rel, line, name,
-                "defined and never read, so whatever it documents is not "
-                "enforced by this file"))
+            out.append(
+                Finding(
+                    "unread_const",
+                    rel,
+                    line,
+                    name,
+                    "defined and never read, so whatever it documents is not "
+                    "enforced by this file",
+                )
+            )
         elif not test_file and all(_in_test(w, defs) for w in readers):
-            out.append(Finding(
-                "test_only_const", rel, line, name,
-                "only the self-test reads it, so it constrains nothing real"))
+            out.append(
+                Finding(
+                    "test_only_const",
+                    rel,
+                    line,
+                    name,
+                    "only the self-test reads it, so it constrains nothing real",
+                )
+            )
     return out
 
 
@@ -261,12 +301,15 @@ def find_after_stream(path):
             # cut mechanism, because then that timeout IS the claimed bound.
             cuts_inside = any(
                 isinstance(n, ast.Break)
-                or (isinstance(n, ast.Call)
-                    and getattr(n.func, "attr", "") in ("kill", "terminate"))
-                for n in ast.walk(stmt))
+                or (
+                    isinstance(n, ast.Call)
+                    and getattr(n.func, "attr", "") in ("kill", "terminate")
+                )
+                for n in ast.walk(stmt)
+            )
             if cuts_inside:
                 continue
-            for later in body[i + 1:]:
+            for later in body[i + 1 :]:
                 for call in ast.walk(later):
                     if not isinstance(call, ast.Call):
                         continue
@@ -276,12 +319,17 @@ def find_after_stream(path):
                     has_timeout = any(k.arg == "timeout" for k in call.keywords)
                     if fname == "wait" and not has_timeout:
                         continue  # a plain reap is correct there
-                    out.append(Finding(
-                        "after_stream", rel, call.lineno,
-                        f"{ast.unparse(call)[:60]}",
-                        f"it runs AFTER `for ... in {src[:40]}`, which returns "
-                        f"only once the process has ended, so it can never "
-                        f"bound the run"))
+                    out.append(
+                        Finding(
+                            "after_stream",
+                            rel,
+                            call.lineno,
+                            f"{ast.unparse(call)[:60]}",
+                            f"it runs AFTER `for ... in {src[:40]}`, which returns "
+                            f"only once the process has ended, so it can never "
+                            f"bound the run",
+                        )
+                    )
     return out
 
 
@@ -292,8 +340,7 @@ def find_after_stream(path):
 # failing check into a false "never evaluated" finding, measured 2026-08-30:
 # lane-block (76/77) and queue-renumber (14/17) were both misreported that
 # way.
-_ASSERT_COUNT_RE = re.compile(
-    r"(\d+)\s*(?:/\s*(\d+))?\s*(?:assertions?|checks?)\b")
+_ASSERT_COUNT_RE = re.compile(r"(\d+)\s*(?:/\s*(\d+))?\s*(?:assertions?|checks?)\b")
 
 
 def parse_assertion_count(text):
@@ -318,9 +365,13 @@ def reported_assertions(path, timeout=900):
     self-test below, never against invented output.
     """
     try:
-        res = subprocess.run([sys.executable, str(path), "--self-test"],
-                             cwd=REPO, capture_output=True, text=True,
-                             timeout=timeout)
+        res = subprocess.run(
+            [sys.executable, str(path), "--self-test"],
+            cwd=REPO,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
     except (OSError, subprocess.SubprocessError):
         return None
     return parse_assertion_count(res.stdout + res.stderr)
@@ -350,10 +401,16 @@ def find_assert_gap(path, assert_sites, run=True):
         return out
     ASSERT_GAP_READ.append(f"{rel} ({said} ran, {assert_sites} written)")
     if said < assert_sites:
-        out.append(Finding(
-            "assert_gap", rel, 0, f"{said} ran, {assert_sites} written",
-            f"{assert_sites - said} assertion call site(s) never evaluated; an "
-            f"assertion only ever seen passing is not known to run at all"))
+        out.append(
+            Finding(
+                "assert_gap",
+                rel,
+                0,
+                f"{said} ran, {assert_sites} written",
+                f"{assert_sites - said} assertion call site(s) never evaluated; an "
+                f"assertion only ever seen passing is not known to run at all",
+            )
+        )
     return out
 
 
@@ -403,17 +460,26 @@ def audit(paths, run=True, index=None):
                 elsewhere = index.get(name, set()) - {path.name}
                 if elsewhere:
                     f.kind = "cross_file"
-                    f.why = ("read from another file (" +
-                             ", ".join(sorted(elsewhere)[:3]) +
-                             "), so it is live; this file just never uses it")
+                    f.why = (
+                        "read from another file ("
+                        + ", ".join(sorted(elsewhere)[:3])
+                        + "), so it is live; this file just never uses it"
+                    )
         findings += raw
         findings += find_after_stream(path)
         findings += find_assert_gap(path, assert_sites, run)
     return findings, errors
 
 
-ORDER = ("after_stream", "assert_gap", "test_only_guard", "uncalled",
-         "test_only", "test_only_const", "unread_const")
+ORDER = (
+    "after_stream",
+    "assert_gap",
+    "test_only_guard",
+    "uncalled",
+    "test_only",
+    "test_only_const",
+    "unread_const",
+)
 
 HEADLINE = {
     "after_stream": "CANNOT EVER RUN: bounded by a loop that already ended",
@@ -453,9 +519,11 @@ def report(findings, errors) -> int:
             print(f"      {f.why}")
     print()
     _assert_gap_coverage()
-    print(f"{len(findings)} finding(s). Each is a QUESTION: fix it or say why "
-          f"it is fine. Every one of the four faults this tool was built from "
-          f"was invisible to a green self-test.")
+    print(
+        f"{len(findings)} finding(s). Each is a QUESTION: fix it or say why "
+        f"it is fine. Every one of the four faults this tool was built from "
+        f"was invisible to a green self-test."
+    )
     return 1
 
 
@@ -464,11 +532,15 @@ def _assert_gap_coverage() -> None:
     if not ASSERT_GAP_READ and not ASSERT_GAP_BLIND:
         print("assertion-gap detector: not run (--no-run)")
         return
-    print(f"assertion-gap detector: read a count from {len(ASSERT_GAP_READ)} "
-          f"file(s), BLIND on {len(ASSERT_GAP_BLIND)}")
+    print(
+        f"assertion-gap detector: read a count from {len(ASSERT_GAP_READ)} "
+        f"file(s), BLIND on {len(ASSERT_GAP_BLIND)}"
+    )
     if ASSERT_GAP_BLIND:
-        print("  blind (their self-test prints no assertion count, so this "
-              "fault cannot be detected in them):")
+        print(
+            "  blind (their self-test prints no assertion count, so this "
+            "fault cannot be detected in them):"
+        )
         for rel in ASSERT_GAP_BLIND:
             print(f"    {rel}")
     print()
@@ -477,8 +549,11 @@ def _assert_gap_coverage() -> None:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--file", action="append", default=[])
-    ap.add_argument("--no-run", action="store_true",
-                    help="static detectors only, no self-test subprocesses")
+    ap.add_argument(
+        "--no-run",
+        action="store_true",
+        help="static detectors only, no self-test subprocesses",
+    )
     ap.add_argument("--self-test", action="store_true")
     a = ap.parse_args()
     if a.self_test:
@@ -486,8 +561,7 @@ def main() -> int:
     if a.file:
         paths = [pathlib.Path(f).resolve() for f in a.file]
     else:
-        paths = [p for p in sorted(TOOLS.glob("*.py"))
-                 if p.name not in SKIP_FILES]
+        paths = [p for p in sorted(TOOLS.glob("*.py")) if p.name not in SKIP_FILES]
     findings, errors = audit(paths, run=not a.no_run)
     return report(findings, errors)
 
@@ -630,64 +704,92 @@ def self_test() -> int:
         for x in findings:
             kinds.setdefault(x.kind, []).append(x.what)
 
-        want(any("proc.wait" in w for w in kinds.get("after_stream", [])),
-             "DETECTOR 1 catches a timeout wait AFTER a loop over proc.stdout, "
-             "which is the cap that was quoted ten times and ran zero times",
-             kinds.get("after_stream"))
-        want(any("only_the_test_calls_me" in w for w in kinds.get("test_only", [])),
-             "DETECTOR 2 catches a function only the self-test calls",
-             kinds.get("test_only"))
-        want(any("verify_something" in w for w in kinds.get("test_only_guard", [])),
-             "and separates a GUARD from an ordinary helper, because a guard "
-             "nothing invokes refuses nothing",
-             kinds.get("test_only_guard"))
-        want(any("nobody_references_me" in w for w in kinds.get("uncalled", [])),
-             "DETECTOR 2b catches a function nothing references at all",
-             kinds.get("uncalled"))
-        want("DEAD_CONST" in kinds.get("unread_const", []),
-             "DETECTOR 3 catches a constant nobody reads",
-             kinds.get("unread_const"))
+        want(
+            any("proc.wait" in w for w in kinds.get("after_stream", [])),
+            "DETECTOR 1 catches a timeout wait AFTER a loop over proc.stdout, "
+            "which is the cap that was quoted ten times and ran zero times",
+            kinds.get("after_stream"),
+        )
+        want(
+            any("only_the_test_calls_me" in w for w in kinds.get("test_only", [])),
+            "DETECTOR 2 catches a function only the self-test calls",
+            kinds.get("test_only"),
+        )
+        want(
+            any("verify_something" in w for w in kinds.get("test_only_guard", [])),
+            "and separates a GUARD from an ordinary helper, because a guard "
+            "nothing invokes refuses nothing",
+            kinds.get("test_only_guard"),
+        )
+        want(
+            any("nobody_references_me" in w for w in kinds.get("uncalled", [])),
+            "DETECTOR 2b catches a function nothing references at all",
+            kinds.get("uncalled"),
+        )
+        want(
+            "DEAD_CONST" in kinds.get("unread_const", []),
+            "DETECTOR 3 catches a constant nobody reads",
+            kinds.get("unread_const"),
+        )
 
         # THE OTHER HALF OF EVERY DETECTOR: it must stay QUIET about the live
         # ones. A detector that flags everything is not an instrument.
         flagged = {w for rows in kinds.values() for w in rows}
-        want(not any("called_in_anger" in w for w in flagged),
-             "a function production code calls is NOT flagged", flagged)
-        want("LIVE_CAP" not in flagged,
-             "a constant production code reads is NOT flagged", flagged)
-        want(not any("run_it" in w for w in flagged),
-             "and the caller itself is not flagged", flagged)
+        want(
+            not any("called_in_anger" in w for w in flagged),
+            "a function production code calls is NOT flagged",
+            flagged,
+        )
+        want(
+            "LIVE_CAP" not in flagged,
+            "a constant production code reads is NOT flagged",
+            flagged,
+        )
+        want(
+            not any("run_it" in w for w in flagged),
+            "and the caller itself is not flagged",
+            flagged,
+        )
 
         # Detector 4 against a real tool, since it needs a self-test to read.
         gap = find_assert_gap(pathlib.Path(__file__), 3, run=False)
         want(gap == [], "DETECTOR 4 is silent when it is told not to run", gap)
         got, _ = collect(pathlib.Path(__file__))
-        want(got[3] >= 8,
-             "and it counts this file's own assertion call sites", got[3])
+        want(got[3] >= 8, "and it counts this file's own assertion call sites", got[3])
 
         # THE COUNT PARSER IS PROVEN AGAINST REAL CALLEE OUTPUT, never
         # invented text. usage.py and lane-block are passing runs, while
         # sync-branch's real self-test has no count line.
-        want(parse_assertion_count(REAL_USAGE_SELFTEST) == 25,
-             "the real usage.py output (25/25) parses to 25 ran",
-             parse_assertion_count(REAL_USAGE_SELFTEST))
-        want(parse_assertion_count(REAL_LANE_BLOCK_SELFTEST_TAIL) == 60,
-             "the real lane-block output (60/60) parses to 60 ran",
-             parse_assertion_count(REAL_LANE_BLOCK_SELFTEST_TAIL))
-        want(parse_assertion_count(REAL_SYNC_BRANCH_SELFTEST) is None,
-             "a real self-test with no count line parses to None (BLIND), "
-             "distinct from zero",
-             parse_assertion_count(REAL_SYNC_BRANCH_SELFTEST))
-        want(parse_assertion_count("3 checks") == 3
-             and parse_assertion_count("") is None,
-             "a bare count reads as itself and empty text reads as None",
-             (parse_assertion_count("3 checks"),
-              parse_assertion_count("")))
+        want(
+            parse_assertion_count(REAL_USAGE_SELFTEST) == 25,
+            "the real usage.py output (25/25) parses to 25 ran",
+            parse_assertion_count(REAL_USAGE_SELFTEST),
+        )
+        want(
+            parse_assertion_count(REAL_LANE_BLOCK_SELFTEST_TAIL) == 60,
+            "the real lane-block output (60/60) parses to 60 ran",
+            parse_assertion_count(REAL_LANE_BLOCK_SELFTEST_TAIL),
+        )
+        want(
+            parse_assertion_count(REAL_SYNC_BRANCH_SELFTEST) is None,
+            "a real self-test with no count line parses to None (BLIND), "
+            "distinct from zero",
+            parse_assertion_count(REAL_SYNC_BRANCH_SELFTEST),
+        )
+        want(
+            parse_assertion_count("3 checks") == 3
+            and parse_assertion_count("") is None,
+            "a bare count reads as itself and empty text reads as None",
+            (parse_assertion_count("3 checks"), parse_assertion_count("")),
+        )
 
-        bad = [(l, d) for ok, l, d in _checks if not ok]
+        bad = [(l, d) for ok, l, d in _checks if not ok]  # noqa: E741
         for ok, label, detail in _checks:
-            print(("PASS  " if ok else "FAIL  ") + label
-                  + ("" if ok else f"  [{detail!r}]"))
+            print(
+                ("PASS  " if ok else "FAIL  ")
+                + label
+                + ("" if ok else f"  [{detail!r}]")
+            )
         print(f"\n{len(_checks) - len(bad)}/{len(_checks)} checks passed")
         if bad:
             print(f"SELF-TEST FAILED: {len(bad)} check(s)")

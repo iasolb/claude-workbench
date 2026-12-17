@@ -58,36 +58,52 @@ def known() -> list[str]:
 
 def command_for(script: Path) -> list[str]:
     if script.suffix == ".ps1":
-        return ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
-                "-File", str(script)]
+        return [
+            "powershell",
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            str(script),
+        ]
     return ["bash", str(script)]
 
 
 def run(name: str, timeout: int = 60) -> int:
     script = script_for(name)
     if script is None:
-        print(f"hook-run: no hook named {name!r} on this machine "
-              f"({platform.system()}). Known: {', '.join(known())}",
-              file=sys.stderr)
+        print(
+            f"hook-run: no hook named {name!r} on this machine "
+            f"({platform.system()}). Known: {', '.join(known())}",
+            file=sys.stderr,
+        )
         return 2
     try:
-        done = subprocess.run(command_for(script), stdin=subprocess.DEVNULL,
-                              capture_output=True, text=True, timeout=timeout,
-                              encoding="utf-8", errors="replace")
+        done = subprocess.run(
+            command_for(script),
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            encoding="utf-8",
+            errors="replace",
+        )
     except FileNotFoundError as exc:
         print(f"hook-run: cannot run {script.name}: {exc}", file=sys.stderr)
         return 3
     except subprocess.TimeoutExpired:
-        print(f"hook-run: {script.name} did NOT finish in {timeout}s, so its "
-              "check was not completed.", file=sys.stderr)
+        print(
+            f"hook-run: {script.name} did NOT finish in {timeout}s, so its "
+            "check was not completed.",
+            file=sys.stderr,
+        )
         return 124
     if done.stdout:
         print(done.stdout, end="")
     if done.stderr:
         print(done.stderr, end="", file=sys.stderr)
     if done.returncode != 0:
-        print(f"hook-run: {script.name} exited {done.returncode}",
-              file=sys.stderr)
+        print(f"hook-run: {script.name} exited {done.returncode}", file=sys.stderr)
     return done.returncode
 
 
@@ -132,14 +148,20 @@ def self_test() -> int:
         (HOOKS / "run-hook.sh").write_text("exit 0\n", encoding="utf-8")
         want("the hooks directory is discovered", known() == ["sample"])
         chosen = script_for("sample")
-        want("the platform's preferred script is selected",
-             chosen.suffix == (".ps1" if is_windows() else ".sh"))
-        want("PowerShell scripts use powershell -File",
-             command_for(HOOKS / "x.ps1")[:2] == ["powershell", "-NoProfile"]
-             and command_for(HOOKS / "x.ps1")[-2] == "-File")
+        want(
+            "the platform's preferred script is selected",
+            chosen.suffix == (".ps1" if is_windows() else ".sh"),
+        )
+        want(
+            "PowerShell scripts use powershell -File",
+            command_for(HOOKS / "x.ps1")[:2] == ["powershell", "-NoProfile"]
+            and command_for(HOOKS / "x.ps1")[-2] == "-File",
+        )
         want("shell scripts use bash", command_for(HOOKS / "x.sh")[0] == "bash")
-        want("an unknown hook is nonzero, never a quiet success",
-             run("missing-hook") != 0)
+        want(
+            "an unknown hook is nonzero, never a quiet success",
+            run("missing-hook") != 0,
+        )
     HOOKS = saved
 
     if fails:

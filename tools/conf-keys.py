@@ -20,7 +20,11 @@ def keys_present(config_text: str) -> set[str]:
     present = set()
     for raw in config_text.splitlines():
         line = raw.strip()
-        match = re.match(r"^([A-Z][A-Z0-9_]*)=", line) if line and not line.startswith("#") else None
+        match = (
+            re.match(r"^([A-Z][A-Z0-9_]*)=", line)
+            if line and not line.startswith("#")
+            else None
+        )
         if match:
             present.add(match.group(1))
     return present
@@ -53,9 +57,15 @@ def main(argv=None) -> int:
     if args.self_test:
         return self_test()
 
-    hooks_dir = Path(args.hooks) if args.hooks else Path(__file__).resolve().parents[1] / "hooks"
+    hooks_dir = (
+        Path(args.hooks)
+        if args.hooks
+        else Path(__file__).resolve().parents[1] / "hooks"
+    )
     config_name = args.config or os.environ.get("WORKBENCH_CONF")
-    config_path = Path(config_name) if config_name else Path.home() / ".claude" / "workbench.conf"
+    config_path = (
+        Path(config_name) if config_name else Path.home() / ".claude" / "workbench.conf"
+    )
     try:
         config_text = config_path.read_text(encoding="utf-8")
     except OSError:
@@ -85,20 +95,41 @@ def self_test() -> int:
         root = Path(temporary)
         hooks = root / "hooks"
         hooks.mkdir()
-        (hooks / "one.sh").write_text('FOO="$(sed -n \'s/^FOO=//p\' \"$CONF\")"\n', encoding="utf-8")
-        (hooks / "two.ps1").write_text("if ($line -match '^BAR=(.+)$') { }\n", encoding="utf-8")
+        (hooks / "one.sh").write_text(
+            'FOO="$(sed -n \'s/^FOO=//p\' "$CONF")"\n', encoding="utf-8"
+        )
+        (hooks / "two.ps1").write_text(
+            "if ($line -match '^BAR=(.+)$') { }\n", encoding="utf-8"
+        )
         (hooks / "ignored.txt").write_text("^UNUSED=\n", encoding="utf-8")
-        want("hook match expressions reveal keys", keys_read("x='^REPO_PATH=(.+)$'\n") == {"REPO_PATH"})
+        want(
+            "hook match expressions reveal keys",
+            keys_read("x='^REPO_PATH=(.+)$'\n") == {"REPO_PATH"},
+        )
         want("plain assignments are not hook reads", not keys_read("nothing=happens"))
-        want("comments do not satisfy a key", keys_present("# FOO=1\nBAR=2\n") == {"BAR"})
-        want("missing keys are tied to their reading hook", missing(hooks, "BAR=ready\n") == {"FOO": ["one.sh"]})
-        want("present keys are not reported", not missing(hooks, "BAR=ready\nFOO=ready\n"))
+        want(
+            "comments do not satisfy a key", keys_present("# FOO=1\nBAR=2\n") == {"BAR"}
+        )
+        want(
+            "missing keys are tied to their reading hook",
+            missing(hooks, "BAR=ready\n") == {"FOO": ["one.sh"]},
+        )
+        want(
+            "present keys are not reported",
+            not missing(hooks, "BAR=ready\nFOO=ready\n"),
+        )
         reported = missing(hooks, "")
         want("non-hook files are ignored", set(reported) == {"FOO", "BAR"})
-        want("an unreadable config exits distinctly", main(["--hooks", str(hooks), "--config", str(root / "absent")]) == 3)
+        want(
+            "an unreadable config exits distinctly",
+            main(["--hooks", str(hooks), "--config", str(root / "absent")]) == 3,
+        )
         config = root / "workbench.conf"
         config.write_text("BAR=ready\nFOO=ready\n", encoding="utf-8")
-        want("a complete config succeeds", main(["--hooks", str(hooks), "--config", str(config)]) == 0)
+        want(
+            "a complete config succeeds",
+            main(["--hooks", str(hooks), "--config", str(config)]) == 0,
+        )
     print(f"conf-keys self-test: {passed}/{total} checks passed")
     return 0 if total == passed else 1
 

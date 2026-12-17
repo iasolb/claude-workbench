@@ -109,12 +109,20 @@ def run_one(path: Path, timeout: int) -> tuple[str, str, float, str]:
         # is telling us whether the tools work.
         proc = subprocess.run(
             [INTERPRETER, str(path)] + ([] if is_test_file(path) else ["--self-test"]),
-            capture_output=True, timeout=timeout, cwd=str(REPO),
-            encoding="utf-8", errors="replace")
+            capture_output=True,
+            timeout=timeout,
+            cwd=str(REPO),
+            encoding="utf-8",
+            errors="replace",
+        )
     except subprocess.TimeoutExpired:
-        return (path.name, "TIMEOUT", float(timeout),
-                f"still running after {timeout}s: a self-test must not need "
-                f"a network, a database or a lock")
+        return (
+            path.name,
+            "TIMEOUT",
+            float(timeout),
+            f"still running after {timeout}s: a self-test must not need "
+            f"a network, a database or a lock",
+        )
     except OSError as exc:
         return (path.name, "ERROR", time.time() - started, str(exc))
     elapsed = time.time() - started
@@ -135,19 +143,21 @@ def run_one(path: Path, timeout: int) -> tuple[str, str, float, str]:
         return (path.name, "REFUSED", elapsed, detail)
     # An argparse rejection is not a failing assertion: it means the tool
     # mentions self_test but does not accept the flag. Say which it is.
-    status = "ERROR" if proc.returncode == 2 and "usage:" in (
-        proc.stderr or "") else "FAIL"
+    status = (
+        "ERROR" if proc.returncode == 2 and "usage:" in (proc.stderr or "") else "FAIL"
+    )
     return (path.name, status, elapsed, detail)
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description=__doc__,
-        formatter_class=argparse.RawDescriptionHelpFormatter)
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("--only", help="substring of the tool filename")
     parser.add_argument("--timeout", type=int, default=60)
-    parser.add_argument("--quiet", action="store_true",
-                        help="print only the tools that are not passing")
+    parser.add_argument(
+        "--quiet", action="store_true", help="print only the tools that are not passing"
+    )
     parser.add_argument("--jobs", type=int, default=8)
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args(argv)
@@ -216,15 +226,20 @@ def main(argv: list[str] | None = None) -> int:
     if missing:
         notes.append(f"{missing} tool(s) have none")
     if refused:
-        notes.append(f"{refused} refused to run against a shared store, "
-                     "which is the refusal working")
-    print("every self-test that ran passed"
-          + (" (" + "; ".join(notes) + ")" if notes else ""))
+        notes.append(
+            f"{refused} refused to run against a shared store, "
+            "which is the refusal working"
+        )
+    print(
+        "every self-test that ran passed"
+        + (" (" + "; ".join(notes) + ")" if notes else "")
+    )
     return 0
 
 
 def _self_test() -> int:
     import tempfile
+
     failures: list[str] = []
 
     def check(cond: bool, label: str) -> None:
@@ -240,25 +255,29 @@ def _self_test() -> int:
         HOOKS = root / "hooks"
         HOOKS.mkdir()
         (HOOKS / "fixture.test.py").write_text(
-            "print('hook fixture passed')\n", encoding="utf-8")
+            "print('hook fixture passed')\n", encoding="utf-8"
+        )
         (root / "good.py").write_text(
-            "import sys\n"
-            "if '--self-test' in sys.argv:\n"
-            "    print('ok'); sys.exit(0)\n", encoding="utf-8")
+            "import sys\nif '--self-test' in sys.argv:\n    print('ok'); sys.exit(0)\n",
+            encoding="utf-8",
+        )
         (root / "bad.py").write_text(
             "import sys\n"
             "if '--self-test' in sys.argv:\n"
-            "    print('assertion x failed'); sys.exit(1)\n", encoding="utf-8")
-        (root / "untested.py").write_text("print('nothing here')\n",
-                                          encoding="utf-8")
+            "    print('assertion x failed'); sys.exit(1)\n",
+            encoding="utf-8",
+        )
+        (root / "untested.py").write_text("print('nothing here')\n", encoding="utf-8")
         (root / "hangs.py").write_text(
-            "import sys, time\n"
-            "if '--self-test' in sys.argv:\n"
-            "    time.sleep(30)\n", encoding="utf-8")
+            "import sys, time\nif '--self-test' in sys.argv:\n    time.sleep(30)\n",
+            encoding="utf-8",
+        )
 
         hook_candidates = candidates("fixture")
-        check(len(hook_candidates) == 1 and is_test_file(hook_candidates[0]),
-              "a standalone hook test is discovered without requiring a flag")
+        check(
+            len(hook_candidates) == 1 and is_test_file(hook_candidates[0]),
+            "a standalone hook test is discovered without requiring a flag",
+        )
         name, status, _, _ = run_one(hook_candidates[0], 20)
         check(status == "PASS", "a standalone hook test runs without a flag")
 
@@ -267,8 +286,10 @@ def _self_test() -> int:
 
         name, status, _, detail = run_one(root / "bad.py", 20)
         check(status == "FAIL", "a failing self-test reports FAIL")
-        check("assertion x failed" in detail,
-              "the failure carries the tool's own last line, not just an exit code")
+        check(
+            "assertion x failed" in detail,
+            "the failure carries the tool's own last line, not just an exit code",
+        )
 
         # A CHILD WHOSE OUTPUT IS NOT LOCALE-DECODABLE IS STILL READ. Anchored
         # on the real byte that broke it: 0x90 is undefined in cp1252, and this
@@ -278,21 +299,25 @@ def _self_test() -> int:
             "import sys\n"
             "if '--self-test' in sys.argv:\n"
             "    sys.stdout.buffer.write(b'assertion \\x90 failed\\n')\n"
-            "    sys.exit(1)\n", encoding="utf-8")
+            "    sys.exit(1)\n",
+            encoding="utf-8",
+        )
         name, status, _, detail = run_one(root / "highbyte.py", 20)
-        check(status == "FAIL",
-              "a child emitting a byte the locale cannot decode still reports FAIL")
-        check("failed" in detail,
-              "and its output survives decoding instead of being lost with the "
-              "reader thread")
+        check(
+            status == "FAIL",
+            "a child emitting a byte the locale cannot decode still reports FAIL",
+        )
+        check(
+            "failed" in detail,
+            "and its output survives decoding instead of being lost with the "
+            "reader thread",
+        )
 
         name, status, _, _ = run_one(root / "untested.py", 20)
-        check(status == "NO-TEST",
-              "a tool with no self-test is NO-TEST, never PASS")
+        check(status == "NO-TEST", "a tool with no self-test is NO-TEST, never PASS")
 
         name, status, _, _ = run_one(root / "hangs.py", 2)
-        check(status == "TIMEOUT",
-              "a hanging self-test is TIMEOUT, distinct from FAIL")
+        check(status == "TIMEOUT", "a hanging self-test is TIMEOUT, distinct from FAIL")
 
         # A DELIBERATE REFUSAL IS NOT A REGRESSION. The fixture uses the real
         # sentinel and a real nonzero exit, because that is exactly what
@@ -302,16 +327,24 @@ def _self_test() -> int:
             "if '--self-test' in sys.argv:\n"
             "    print('refuses: SELF-TEST REFUSED: MEMDB_URL points to "
             "production/shared store.')\n"
-            "    sys.exit(1)\n", encoding="utf-8")
+            "    sys.exit(1)\n",
+            encoding="utf-8",
+        )
         name, status, _, detail = run_one(root / "refuses.py", 20)
-        check(status == "REFUSED",
-              "a self-test that refuses a shared store is REFUSED, not FAIL")
-        check("SELF-TEST REFUSED" in detail,
-              "and it carries its own reason, so the refusal is readable")
+        check(
+            status == "REFUSED",
+            "a self-test that refuses a shared store is REFUSED, not FAIL",
+        )
+        check(
+            "SELF-TEST REFUSED" in detail,
+            "and it carries its own reason, so the refusal is readable",
+        )
         rc = main(["--only", "refuses", "--timeout", "20", "--quiet"])
-        check(rc == 0,
-              "a refusal does not make the run red, or the suite is red forever "
-              "and its colour stops meaning anything")
+        check(
+            rc == 0,
+            "a refusal does not make the run red, or the suite is red forever "
+            "and its colour stops meaning anything",
+        )
 
         # BUT IT IS STILL NOT A PASS. Red-proven by mapping REFUSED onto PASS:
         # the closing line would then claim everything passed while a tool had
@@ -329,6 +362,7 @@ def _self_test() -> int:
     finally:
         TOOLS, HOOKS = saved
         import shutil
+
         shutil.rmtree(root, ignore_errors=True)
 
     print(f"\n{len(failures)} failure(s)")

@@ -29,7 +29,6 @@ from __future__ import annotations
 import argparse
 import json
 import re
-import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -47,14 +46,17 @@ _CONTAINER_RE = re.compile(r"\b[a-z][a-z0-9]*[-_][a-z][a-z0-9]*[-_][0-9]+\b")
 # host, and a bare service name (`n8n:5678`) is not strong enough to flag.
 _PORT_RE = re.compile(
     r"://[^/\s:]+:\d{2,5}"
-    r"|[A-Za-z0-9][A-Za-z0-9._-]*\.[A-Za-z0-9_-]+:\d{2,5}")
+    r"|[A-Za-z0-9][A-Za-z0-9._-]*\.[A-Za-z0-9_-]+:\d{2,5}"
+)
 _PORT_KEY_RE = re.compile(r"(?i)(?:^|_|-)port$")
 _GH_REPO_RE = re.compile(
     r"(?<!api\.)github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"
-    r"|api\.github\.com/repos/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
+    r"|api\.github\.com/repos/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"
+)
 _UUID_RE = re.compile(
     r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-"
-    r"[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+    r"[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+)
 _HEX_RE = re.compile(r"[0-9a-fA-F]+")
 _TOKEN_ALPHABET_RE = re.compile(r"[A-Za-z0-9_\-+=]+")
 _TOKEN_PREFIX_RE = [
@@ -86,9 +88,11 @@ def _token_reason(value: str) -> str | None:
         return None
     if _UUID_RE.fullmatch(value) or _HEX_RE.fullmatch(value):
         return None
-    classes = [any(c.islower() for c in value),
-               any(c.isupper() for c in value),
-               any(c.isdigit() for c in value)]
+    classes = [
+        any(c.islower() for c in value),
+        any(c.isupper() for c in value),
+        any(c.isdigit() for c in value),
+    ]
     if sum(classes) < 2:
         return None
     return "high-entropy literal (token-shaped)"
@@ -122,8 +126,15 @@ def _check_string(value, keypath, in_creds, node, findings):
         if reason:
             checks.append(reason)
     for reason in checks:
-        findings.append({"file": "", "node": node, "key": keypath,
-                         "reason": reason, "length": len(value)})
+        findings.append(
+            {
+                "file": "",
+                "node": node,
+                "key": keypath,
+                "reason": reason,
+                "length": len(value),
+            }
+        )
 
 
 def _walk(val, keypath, in_creds, node, findings):
@@ -135,9 +146,15 @@ def _walk(val, keypath, in_creds, node, findings):
                     name = item.get("name", "") if isinstance(item, dict) else ""
                     _walk(item, "nodes[%d]" % i, False, name, findings)
             elif isinstance(v, int) and _PORT_KEY_RE.search(k) and 0 < v < 65536:
-                findings.append({"file": "", "node": node, "key": base,
-                                 "reason": "explicit port",
-                                 "length": len(str(v))})
+                findings.append(
+                    {
+                        "file": "",
+                        "node": node,
+                        "key": base,
+                        "reason": "explicit port",
+                        "length": len(str(v)),
+                    }
+                )
                 _walk(v, base, in_creds or k == "credentials", node, findings)
             else:
                 _walk(v, base, in_creds or k == "credentials", node, findings)
@@ -154,11 +171,25 @@ def scan_file(path: Path):
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:
-        return False, [{"file": path.name, "node": "", "key": "",
-                        "reason": "not valid JSON: %s" % exc, "length": 0}]
+        return False, [
+            {
+                "file": path.name,
+                "node": "",
+                "key": "",
+                "reason": "not valid JSON: %s" % exc,
+                "length": 0,
+            }
+        ]
     except OSError as exc:
-        return False, [{"file": path.name, "node": "", "key": "",
-                        "reason": "cannot read: %s" % exc, "length": 0}]
+        return False, [
+            {
+                "file": path.name,
+                "node": "",
+                "key": "",
+                "reason": "cannot read: %s" % exc,
+                "length": 0,
+            }
+        ]
     findings = []
     _walk(data, "", False, "", findings)
     for f in findings:
@@ -170,20 +201,35 @@ def render(finding) -> str:
     if not finding["key"] and not finding["node"]:
         return "FAIL  %s  %s" % (finding["file"], finding["reason"])
     return "FAIL  %s  node %s  key %s  %s  <%s, %d chars>" % (
-        finding["file"], finding["node"] or "-", finding["key"],
-        finding["reason"], "redacted", finding["length"])
+        finding["file"],
+        finding["node"] or "-",
+        finding["key"],
+        finding["reason"],
+        "redacted",
+        finding["length"],
+    )
 
 
 def _wf(name, nodes):
-    return {"id": name, "name": name, "active": True, "nodes": nodes,
-            "connections": {}, "settings": {"executionOrder": "v1"}}
+    return {
+        "id": name,
+        "name": name,
+        "active": True,
+        "nodes": nodes,
+        "connections": {},
+        "settings": {"executionOrder": "v1"},
+    }
 
 
 def _node(node_name, parameters, node_type="n8n-nodes-base.code", **extra):
-    node = {"parameters": parameters,
-            "id": "7d000000-0000-4000-8000-000000000001",
-            "name": node_name, "type": node_type, "typeVersion": 2,
-            "position": [0, 0]}
+    node = {
+        "parameters": parameters,
+        "id": "7d000000-0000-4000-8000-000000000001",
+        "name": node_name,
+        "type": node_type,
+        "typeVersion": 2,
+        "position": [0, 0],
+    }
     node.update(extra)
     return node
 
@@ -213,62 +259,130 @@ def self_test() -> int:
     posix_value = "/c/Home/someone/Desktop/secrets.txt"
 
     fixtures = {
-        "email.json": _wf("email", [
-            _node("Build artifact",
-                  {"jsCode": "const account = '%s';\nreturn [account];"
-                             % email_value})]),
-        "winpath.json": _wf("winpath", [
-            _node("Read file", {"fileSelector": win_value},
-                  "n8n-nodes-base.readWriteFile")]),
-        "posix.json": _wf("posix", [
-            _node("Read file", {"fileSelector": posix_value},
-                  "n8n-nodes-base.readWriteFile")]),
-        "account.json": _wf("account", [
-            _node("Host check", {"nodeName": account})]),
-        "container.json": _wf("container", [
-            _node("Container check", {"host": "n8n-n8n-1"})]),
-        "dockerhost.json": _wf("dockerhost", [
-            _node("Host check", {"host": "host.docker.internal"})]),
-        "loopback.json": _wf("loopback", [
-            _node("Host check", {"host": ".".join(("127", "0", "0", "1"))})]),
-        "port.json": _wf("port", [
-            _node("Call service", {"url": "https://api.example.com:8443/v1",
-                                   "port": 5678})]),
-        "github.json": _wf("github", [
-            _node("Open issue",
-                  {"url": "https://api.github.com/repos/someowner/somerepo/issues"},
-                  "n8n-nodes-base.httpRequest")]),
-        "secret.json": _wf("secret", [
-            _node("Auth", {"apiKey": token_value})]),
-        "tokenprefix.json": _wf("tokenprefix", [
-            _node("Auth", {"authorization": ghp_value})]),
-        "clean.json": _wf("clean", [
-            _node("Webhook", {"httpMethod": "POST", "path": "clean",
-                              "responseMode": "responseNode", "options": {}},
-                  "n8n-nodes-base.webhook"),
-            _node("Read TOON", {"fileSelector": "/state/routines/clean.toon",
-                                "options": {}},
-                  "n8n-nodes-base.readWriteFile"),
-            _node("Parse TOON",
-                  {"jsCode": "const raw = $('Read TOON').first();\n"
-                             "return [{ json: { count: raw.json.count || 0 } }];"}),
-            _node("Open issue",
-                  {"method": "POST", "url": "https://api.github.com/user/repos",
-                   "authentication": "predefinedCredentialType",
-                   "nodeCredentialType": "githubApi",
-                   "sendBody": True, "specifyBody": "json",
-                   "jsonBody": "={{ { title: $('Parse TOON').first().json.count } }}",
-                   "options": {}},
-                  "n8n-nodes-base.httpRequest",
-                  extra={"credentials": {
-                      "githubApi": {"id": "L0ngCr3d3nt14l1dF0rTh3S4feSh4pe12345",
-                                    "name": "GitHub account"}}}),
-            _node("Respond",
-                  {"respondWith": "json",
-                   "responseBody": "={{ { ok: true } }}",
-                   "options": {"responseCode": 200}},
-                  "n8n-nodes-base.respondToWebhook"),
-        ]),
+        "email.json": _wf(
+            "email",
+            [
+                _node(
+                    "Build artifact",
+                    {
+                        "jsCode": "const account = '%s';\nreturn [account];"
+                        % email_value
+                    },
+                )
+            ],
+        ),
+        "winpath.json": _wf(
+            "winpath",
+            [
+                _node(
+                    "Read file",
+                    {"fileSelector": win_value},
+                    "n8n-nodes-base.readWriteFile",
+                )
+            ],
+        ),
+        "posix.json": _wf(
+            "posix",
+            [
+                _node(
+                    "Read file",
+                    {"fileSelector": posix_value},
+                    "n8n-nodes-base.readWriteFile",
+                )
+            ],
+        ),
+        "account.json": _wf("account", [_node("Host check", {"nodeName": account})]),
+        "container.json": _wf(
+            "container", [_node("Container check", {"host": "n8n-n8n-1"})]
+        ),
+        "dockerhost.json": _wf(
+            "dockerhost", [_node("Host check", {"host": "host.docker.internal"})]
+        ),
+        "loopback.json": _wf(
+            "loopback",
+            [_node("Host check", {"host": ".".join(("127", "0", "0", "1"))})],
+        ),
+        "port.json": _wf(
+            "port",
+            [
+                _node(
+                    "Call service",
+                    {"url": "https://api.example.com:8443/v1", "port": 5678},
+                )
+            ],
+        ),
+        "github.json": _wf(
+            "github",
+            [
+                _node(
+                    "Open issue",
+                    {"url": "https://api.github.com/repos/someowner/somerepo/issues"},
+                    "n8n-nodes-base.httpRequest",
+                )
+            ],
+        ),
+        "secret.json": _wf("secret", [_node("Auth", {"apiKey": token_value})]),
+        "tokenprefix.json": _wf(
+            "tokenprefix", [_node("Auth", {"authorization": ghp_value})]
+        ),
+        "clean.json": _wf(
+            "clean",
+            [
+                _node(
+                    "Webhook",
+                    {
+                        "httpMethod": "POST",
+                        "path": "clean",
+                        "responseMode": "responseNode",
+                        "options": {},
+                    },
+                    "n8n-nodes-base.webhook",
+                ),
+                _node(
+                    "Read TOON",
+                    {"fileSelector": "/state/routines/clean.toon", "options": {}},
+                    "n8n-nodes-base.readWriteFile",
+                ),
+                _node(
+                    "Parse TOON",
+                    {
+                        "jsCode": "const raw = $('Read TOON').first();\n"
+                        "return [{ json: { count: raw.json.count || 0 } }];"
+                    },
+                ),
+                _node(
+                    "Open issue",
+                    {
+                        "method": "POST",
+                        "url": "https://api.github.com/user/repos",
+                        "authentication": "predefinedCredentialType",
+                        "nodeCredentialType": "githubApi",
+                        "sendBody": True,
+                        "specifyBody": "json",
+                        "jsonBody": "={{ { title: $('Parse TOON').first().json.count } }}",
+                        "options": {},
+                    },
+                    "n8n-nodes-base.httpRequest",
+                    extra={
+                        "credentials": {
+                            "githubApi": {
+                                "id": "L0ngCr3d3nt14l1dF0rTh3S4feSh4pe12345",
+                                "name": "GitHub account",
+                            }
+                        }
+                    },
+                ),
+                _node(
+                    "Respond",
+                    {
+                        "respondWith": "json",
+                        "responseBody": "={{ { ok: true } }}",
+                        "options": {"responseCode": 200},
+                    },
+                    "n8n-nodes-base.respondToWebhook",
+                ),
+            ],
+        ),
     }
 
     # The clean fixture needs a webhookId to carry a second UUID, and the
@@ -279,73 +393,98 @@ def self_test() -> int:
     clean["nodes"][3]["parameters"]["ts"] = "2026-08-31T10:30:00Z"
     clean["nodes"][3]["parameters"]["version"] = "v1.2.3"
     clean["nodes"][3]["parameters"]["contact"] = "hello@world"
-    clean["nodes"][3]["parameters"]["style"] = ("padding:12px;font-weight:700;"
-                                                "width:100%;text-align:center")
+    clean["nodes"][3]["parameters"]["style"] = (
+        "padding:12px;font-weight:700;width:100%;text-align:center"
+    )
 
     for name, doc in fixtures.items():
         (tmp / name).write_text(json.dumps(doc, indent=2), encoding="utf-8")
-    (tmp / "broken.json").write_text('{ "name": "broken", "nodes": [',
-                                     encoding="utf-8")
+    (tmp / "broken.json").write_text('{ "name": "broken", "nodes": [', encoding="utf-8")
 
     # Positive fixtures: every planted value must be flagged.
     ok, findings = scan("email.json")
     expect(ok, "email.json should parse")
-    expect(any(f["reason"] == "email address" for f in findings),
-           "email value not flagged")
-    expect(any(f["node"] == "Build artifact" and "jsCode" in f["key"]
-               for f in findings), "email finding lost node or key context")
+    expect(
+        any(f["reason"] == "email address" for f in findings), "email value not flagged"
+    )
+    expect(
+        any(f["node"] == "Build artifact" and "jsCode" in f["key"] for f in findings),
+        "email finding lost node or key context",
+    )
 
     ok, findings = scan("winpath.json")
     expect(ok, "winpath.json should parse")
-    expect(any(f["reason"] == "absolute Windows path" for f in findings),
-           "windows path not flagged")
+    expect(
+        any(f["reason"] == "absolute Windows path" for f in findings),
+        "windows path not flagged",
+    )
 
     ok, findings = scan("posix.json")
     expect(ok, "posix.json should parse")
-    expect(any(f["reason"] == "/c/-style POSIX path" for f in findings),
-           "/c/ path not flagged")
+    expect(
+        any(f["reason"] == "/c/-style POSIX path" for f in findings),
+        "/c/ path not flagged",
+    )
 
     ok, findings = scan("account.json")
     expect(ok, "account.json should parse")
-    expect(any(f["reason"] == "machine account name" for f in findings),
-           "machine account name not flagged")
+    expect(
+        any(f["reason"] == "machine account name" for f in findings),
+        "machine account name not flagged",
+    )
 
     ok, findings = scan("container.json")
     expect(ok, "container.json should parse")
-    expect(any(f["reason"] == "docker-compose container name"
-               for f in findings), "container name not flagged")
+    expect(
+        any(f["reason"] == "docker-compose container name" for f in findings),
+        "container name not flagged",
+    )
 
     ok, findings = scan("dockerhost.json")
     expect(ok, "dockerhost.json should parse")
-    expect(any(f["reason"] == "host.docker.internal" for f in findings),
-           "host.docker.internal not flagged")
+    expect(
+        any(f["reason"] == "host.docker.internal" for f in findings),
+        "host.docker.internal not flagged",
+    )
 
     ok, findings = scan("loopback.json")
     expect(ok, "loopback.json should parse")
-    expect(any(f["reason"] == "loopback address" for f in findings),
-           "loopback address not flagged")
+    expect(
+        any(f["reason"] == "loopback address" for f in findings),
+        "loopback address not flagged",
+    )
 
     ok, findings = scan("port.json")
     expect(ok, "port.json should parse")
-    expect(sum(1 for f in findings if f["reason"] == "explicit port") >= 2,
-           "port not flagged in both host:port and integer forms")
+    expect(
+        sum(1 for f in findings if f["reason"] == "explicit port") >= 2,
+        "port not flagged in both host:port and integer forms",
+    )
 
     ok, findings = scan("github.json")
     expect(ok, "github.json should parse")
-    expect(any(f["reason"] == "hardcoded github.com owner/repo"
-               for f in findings), "hardcoded github repo not flagged")
+    expect(
+        any(f["reason"] == "hardcoded github.com owner/repo" for f in findings),
+        "hardcoded github repo not flagged",
+    )
 
     ok, findings = scan("secret.json")
     expect(ok, "secret.json should parse")
-    expect(any(f["reason"] == "high-entropy literal (token-shaped)"
-               for f in findings), "high-entropy token not flagged")
-    expect(any("<redacted, 42 chars>" in render(f) for f in findings),
-           "redacted shape not rendered with the right length")
+    expect(
+        any(f["reason"] == "high-entropy literal (token-shaped)" for f in findings),
+        "high-entropy token not flagged",
+    )
+    expect(
+        any("<redacted, 42 chars>" in render(f) for f in findings),
+        "redacted shape not rendered with the right length",
+    )
 
     ok, findings = scan("tokenprefix.json")
     expect(ok, "tokenprefix.json should parse")
-    expect(any("github-token-shaped" in f["reason"] for f in findings),
-           "ghp_ token not flagged")
+    expect(
+        any("github-token-shaped" in f["reason"] for f in findings),
+        "ghp_ token not flagged",
+    )
 
     # Negative fixture: the normal, safe n8n shape must come back clean.
     ok, findings = scan("clean.json")
@@ -355,37 +494,57 @@ def self_test() -> int:
     # Malformed JSON must be reported, never skipped.
     ok, findings = scan("broken.json")
     expect(not ok, "broken.json should report a parse failure")
-    expect(any("not valid JSON" in f["reason"] for f in findings),
-           "broken.json not reported as a parse failure")
+    expect(
+        any("not valid JSON" in f["reason"] for f in findings),
+        "broken.json not reported as a parse failure",
+    )
 
     # The offending values must never be printed anywhere.
-    for secret in (email_value, token_value, ghp_value, win_value,
-                   posix_value, account):
-        expect(all(secret not in line for line in rendered),
-               "offending value leaked into scan output: %s" % secret)
+    for secret in (
+        email_value,
+        token_value,
+        ghp_value,
+        win_value,
+        posix_value,
+        account,
+    ):
+        expect(
+            all(secret not in line for line in rendered),
+            "offending value leaked into scan output: %s" % secret,
+        )
 
     if failures:
         print("SELF-TEST FAILED:")
         for f in failures:
             print("  - %s" % f)
         return 1
-    print("self-test PASS: %d assertions, %d fixtures, "
-          "offending values never surfaced"
-          % (checks, len(fixtures) + 1))
+    print(
+        "self-test PASS: %d assertions, %d fixtures, "
+        "offending values never surfaced" % (checks, len(fixtures) + 1)
+    )
     return 0
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--dir", help="workflow directory to scan (default: "
-                    "automation/workflows under this repo)")
-    ap.add_argument("--self-test", action="store_true",
-                    help="run the throwaway-fixture self-test and exit")
+    ap.add_argument(
+        "--dir",
+        help="workflow directory to scan (default: "
+        "automation/workflows under this repo)",
+    )
+    ap.add_argument(
+        "--self-test",
+        action="store_true",
+        help="run the throwaway-fixture self-test and exit",
+    )
     args = ap.parse_args(argv)
     if args.self_test:
         return self_test()
-    base = Path(args.dir).resolve() if args.dir else \
-        Path(__file__).resolve().parents[1] / "automation" / "workflows"
+    base = (
+        Path(args.dir).resolve()
+        if args.dir
+        else Path(__file__).resolve().parents[1] / "automation" / "workflows"
+    )
     if not base.is_dir():
         print("check-workflows: workflow directory missing: %s" % base)
         return 2

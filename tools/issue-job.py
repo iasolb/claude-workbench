@@ -53,11 +53,14 @@ def status_from_issue(state: str, reason: str | None) -> str:
 
 def gh(args: list[str]) -> tuple[int, str]:
     p = subprocess.run(["gh", *args], capture_output=True, text=True)
-    return p.returncode, (p.stdout if p.returncode == 0 else (p.stderr or p.stdout)).strip()
+    return p.returncode, (
+        p.stdout if p.returncode == 0 else (p.stderr or p.stdout)
+    ).strip()
 
 
 def _jobsync():
     import jobsync  # the store's one writer of jobs rows; reused, never re-derived
+
     return jobsync
 
 
@@ -66,20 +69,51 @@ def cmd_open(a) -> int:
     body = Path(a.body_file).read_text(encoding="utf-8")
     sha = hashlib.sha256(body.encode()).hexdigest()[:12]
     model = TIERS[a.tier][1]
-    rc = js._upsert_job(a.slug, a.name, "draft", None, [], a.gate, model,
-                        "(issue not opened yet)", sha, repo=a.repo)
+    rc = js._upsert_job(
+        a.slug,
+        a.name,
+        "draft",
+        None,
+        [],
+        a.gate,
+        model,
+        "(issue not opened yet)",
+        sha,
+        repo=a.repo,
+    )
     if rc != 0:
-        print("issue-job: the store did not take the job row, so no issue was opened", file=sys.stderr)
+        print(
+            "issue-job: the store did not take the job row, so no issue was opened",
+            file=sys.stderr,
+        )
         return EXIT_STORE
-    rc, url = gh(["issue", "create", "--repo", a.repo, "--title", a.name, "--body-file", a.body_file])
+    rc, url = gh(
+        [
+            "issue",
+            "create",
+            "--repo",
+            a.repo,
+            "--title",
+            a.name,
+            "--body-file",
+            a.body_file,
+        ]
+    )
     if rc != 0:
-        print(f"issue-job: gh could not open the issue (job {a.slug} stays draft): {url}", file=sys.stderr)
+        print(
+            f"issue-job: gh could not open the issue (job {a.slug} stays draft): {url}",
+            file=sys.stderr,
+        )
         return EXIT_GITHUB
     url = url.splitlines()[-1]
-    js._upsert_job(a.slug, a.name, "running", None, [], a.gate, model, url, sha, repo=a.repo)
+    js._upsert_job(
+        a.slug, a.name, "running", None, [], a.gate, model, url, sha, repo=a.repo
+    )
     rc, out = gh(["issue", "comment", url, "--body", assign_comment(a.tier)])
     if rc != 0:
-        print(f"issue-job: opened {url} but could not assign it: {out}", file=sys.stderr)
+        print(
+            f"issue-job: opened {url} but could not assign it: {out}", file=sys.stderr
+        )
         return EXIT_GITHUB
     print(f"{a.slug}: {url} assigned to {a.tier} ({model})")
     return 0
@@ -89,19 +123,26 @@ def cmd_sync() -> int:
     js = _jobsync()
     rc, rows, err = js._ask(
         "SELECT id, order_path FROM jobs WHERE status = 'running' "
-        "AND order_path LIKE 'https://github.com/%/issues/%'")
+        "AND order_path LIKE 'https://github.com/%/issues/%'"
+    )
     if rc != 0:
         return js._store_failure("the running-jobs query", rc, err)
     changed = 0
     for job_id, url in rows:
         rc, out = gh(["issue", "view", url, "--json", "state,stateReason"])
         if rc != 0:
-            print(f"issue-job: COULD NOT ASK GitHub about {job_id} ({url}): {out}", file=sys.stderr)
+            print(
+                f"issue-job: COULD NOT ASK GitHub about {job_id} ({url}): {out}",
+                file=sys.stderr,
+            )
             continue
         info = json.loads(out)
         status = status_from_issue(info.get("state", ""), info.get("stateReason"))
         if status != "running":
-            js._ask("UPDATE jobs SET status = %s, updated_at = now() WHERE id = %s", (status, job_id))
+            js._ask(
+                "UPDATE jobs SET status = %s, updated_at = now() WHERE id = %s",
+                (status, job_id),
+            )
             changed += 1
             print(f"{job_id}: {status} ({url})")
     print(f"issue-job sync: {len(rows)} running, {changed} stamped")
@@ -116,13 +157,28 @@ def self_test() -> int:
         bad += not cond
         print(("PASS  " if cond else "FAIL  ") + what)
 
-    want(assign_comment("nano").startswith("/oc ") and "/oc-go" not in assign_comment("nano"),
-         "nano posts /oc, which the workflow routes to gpt-5-nano")
-    want(assign_comment("luna").startswith("/oc-go "), "luna posts /oc-go, which the workflow routes to Luna")
+    want(
+        assign_comment("nano").startswith("/oc ")
+        and "/oc-go" not in assign_comment("nano"),
+        "nano posts /oc, which the workflow routes to gpt-5-nano",
+    )
+    want(
+        assign_comment("luna").startswith("/oc-go "),
+        "luna posts /oc-go, which the workflow routes to Luna",
+    )
     want(status_from_issue("OPEN", None) == "running", "an open issue is still running")
-    want(status_from_issue("CLOSED", "COMPLETED") == "landed", "an issue closed as completed is landed")
-    want(status_from_issue("CLOSED", "NOT_PLANNED") == "failed", "an issue closed as not planned is failed")
-    want(status_from_issue("closed", "") == "failed", "a closed issue with no reason is failed, never landed")
+    want(
+        status_from_issue("CLOSED", "COMPLETED") == "landed",
+        "an issue closed as completed is landed",
+    )
+    want(
+        status_from_issue("CLOSED", "NOT_PLANNED") == "failed",
+        "an issue closed as not planned is failed",
+    )
+    want(
+        status_from_issue("closed", "") == "failed",
+        "a closed issue with no reason is failed, never landed",
+    )
     print(f"\n{'PASS' if not bad else 'FAIL'}: {bad} failing")
     return 1 if bad else 0
 

@@ -54,10 +54,12 @@ REPO = HERE.parent
 DB = REPO / "db"
 
 MIGRATION = re.compile(r"^(\d+)_.+\.sql$")
-CREATE_TABLE = re.compile(r"CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([a-z_]+)",
-                          re.IGNORECASE)
-CREATE_VIEW = re.compile(r"CREATE\s+(?:OR\s+REPLACE\s+)?VIEW\s+([a-z_]+)",
-                         re.IGNORECASE)
+CREATE_TABLE = re.compile(
+    r"CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([a-z_]+)", re.IGNORECASE
+)
+CREATE_VIEW = re.compile(
+    r"CREATE\s+(?:OR\s+REPLACE\s+)?VIEW\s+([a-z_]+)", re.IGNORECASE
+)
 
 
 def _memdb():
@@ -109,38 +111,55 @@ def declared(db: Path) -> tuple[set[str], set[str], str]:
     return tables, views, "\n".join(blob)
 
 
-def audit(db: Path, live_tables: set[str], live_views: set[str],
-          live_queries: set[str], applied: set[int]) -> list[str]:
+def audit(
+    db: Path,
+    live_tables: set[str],
+    live_views: set[str],
+    live_queries: set[str],
+    applied: set[int],
+) -> list[str]:
     """Every way the two sides disagree, as plain-words findings. Pure."""
     tables, views, blob = declared(db)
     found: list[str] = []
 
     for name in sorted(live_tables - tables):
-        found.append(f"A  table `{name}` exists in the store and NO db/*.sql "
-                     f"creates it: the store cannot be rebuilt from this repo")
+        found.append(
+            f"A  table `{name}` exists in the store and NO db/*.sql "
+            f"creates it: the store cannot be rebuilt from this repo"
+        )
     for name in sorted(live_views - views):
-        found.append(f"A  view `{name}` exists in the store and NO db/*.sql "
-                     f"creates it: the store cannot be rebuilt from this repo")
+        found.append(
+            f"A  view `{name}` exists in the store and NO db/*.sql "
+            f"creates it: the store cannot be rebuilt from this repo"
+        )
     for name in sorted(live_queries):
         if f"'{name}'" not in blob:
-            found.append(f"B  stored question `{name}` exists in the store and "
-                         f"NO db/*.sql creates it: it is data nothing can "
-                         f"restore")
+            found.append(
+                f"B  stored question `{name}` exists in the store and "
+                f"NO db/*.sql creates it: it is data nothing can "
+                f"restore"
+            )
     for version, paths in sorted(migrations(db).items()):
         names = ", ".join(p.name for p in paths)
         if len(paths) > 1:
-            found.append(f"D  version {version} is claimed by {len(paths)} "
-                         f"files ({names}): a reader matching file to version "
-                         f"stops at the first one")
-        no_ops = [p for p in paths
-                  if NO_OP_MARKER in p.read_text(encoding="utf-8",
-                                                 errors="replace")]
+            found.append(
+                f"D  version {version} is claimed by {len(paths)} "
+                f"files ({names}): a reader matching file to version "
+                f"stops at the first one"
+            )
+        no_ops = [
+            p
+            for p in paths
+            if NO_OP_MARKER in p.read_text(encoding="utf-8", errors="replace")
+        ]
         if len(no_ops) == len(paths):
             continue
         if version not in applied:
-            found.append(f"C  {names} was never applied: no schema_version row "
-                         f"{version}, so the file is a plan and the store does "
-                         f"not have it")
+            found.append(
+                f"C  {names} was never applied: no schema_version row "
+                f"{version}, so the file is a plan and the store does "
+                f"not have it"
+            )
     return found
 
 
@@ -156,12 +175,17 @@ def main(argv=None) -> int:
     try:
         rows = memdb._query(
             "select table_name, table_type from information_schema.tables "
-            "where table_schema = 'public'", ())
+            "where table_schema = 'public'",
+            (),
+        )
         qrows = memdb._query("select name from queries", ())
         vrows = memdb._query("select version from schema_version", ())
     except Exception as exc:
-        print(f"schema-check: could NOT ask the store ({exc}). Nothing was "
-              f"compared, which is UNCHECKED, not clean.", file=sys.stderr)
+        print(
+            f"schema-check: could NOT ask the store ({exc}). Nothing was "
+            f"compared, which is UNCHECKED, not clean.",
+            file=sys.stderr,
+        )
         return 3
 
     live_tables = {str(r[0]) for r in rows if str(r[1]) == "BASE TABLE"}
@@ -174,17 +198,22 @@ def main(argv=None) -> int:
         print("schema-check: db/ and the live store DISAGREE\n")
         for line in found:
             print(f"  {line}")
-        print(f"\n{len(found)} disagreement(s). A store that cannot be rebuilt "
-              f"from this repo is one pruned volume away from gone.")
+        print(
+            f"\n{len(found)} disagreement(s). A store that cannot be rebuilt "
+            f"from this repo is one pruned volume away from gone."
+        )
         return 1
-    print(f"schema-check: {len(live_tables)} table(s), {len(live_views)} "
-          f"view(s) and {len(live_queries)} stored question(s) all trace to a "
-          f"db/ migration, and every migration is applied")
+    print(
+        f"schema-check: {len(live_tables)} table(s), {len(live_views)} "
+        f"view(s) and {len(live_queries)} stored question(s) all trace to a "
+        f"db/ migration, and every migration is applied"
+    )
     return 0
 
 
 def self_test() -> int:
     import tempfile
+
     fails, checks = [], 0
 
     def want(label, cond):
@@ -199,7 +228,9 @@ def self_test() -> int:
         (db / "001_initial.sql").write_text(
             "CREATE TABLE IF NOT EXISTS jobs (id text);\n"
             "CREATE VIEW v_cards AS SELECT 1;\n"
-            "INSERT INTO queries (name) VALUES ('cards');\n", encoding="utf-8")
+            "INSERT INTO queries (name) VALUES ('cards');\n",
+            encoding="utf-8",
+        )
 
         # THE HAPPY PATH FIRST, so a later red is known to mean something.
         found = audit(db, {"jobs"}, {"v_cards"}, {"cards"}, {1})
@@ -208,41 +239,58 @@ def self_test() -> int:
         # A: THE 2026-09-16 FAULT. Red-proven by dropping the live-minus-declared
         # difference: `commands` then traces to nothing and nobody is told.
         found = audit(db, {"jobs", "commands"}, {"v_cards"}, {"cards"}, {1})
-        want("a live table no migration creates is finding A",
-             len(found) == 1 and found[0].startswith("A") and "commands" in found[0])
+        want(
+            "a live table no migration creates is finding A",
+            len(found) == 1 and found[0].startswith("A") and "commands" in found[0],
+        )
 
         found = audit(db, {"jobs"}, {"v_cards", "v_running"}, {"cards"}, {1})
-        want("a live VIEW no migration creates is finding A too",
-             len(found) == 1 and "v_running" in found[0])
+        want(
+            "a live VIEW no migration creates is finding A too",
+            len(found) == 1 and "v_running" in found[0],
+        )
 
         # B: a stored question is DATA that behaves like schema.
         found = audit(db, {"jobs"}, {"v_cards"}, {"cards", "commands_for"}, {1})
-        want("a live stored question no migration creates is finding B",
-             len(found) == 1 and found[0].startswith("B")
-             and "commands_for" in found[0])
+        want(
+            "a live stored question no migration creates is finding B",
+            len(found) == 1 and found[0].startswith("B") and "commands_for" in found[0],
+        )
 
         # C: the sky migration's exact state for nine days.
         (db / "006_sky_knowledge.sql").write_text(
             "CREATE TABLE IF NOT EXISTS sky_knowledge (id bigserial);\n"
             "INSERT INTO queries (name) VALUES ('sky_open');\n",
-            encoding="utf-8")
+            encoding="utf-8",
+        )
         found = audit(db, {"jobs"}, {"v_cards"}, {"cards"}, {1})
-        want("a migration with no schema_version row is finding C",
-             any(f.startswith("C") and "006_sky" in f for f in found))
-        want("and an unapplied migration's table is NOT also reported as "
-             "missing from the store, which would be the same fault twice",
-             not any(f.startswith("A") for f in found))
+        want(
+            "a migration with no schema_version row is finding C",
+            any(f.startswith("C") and "006_sky" in f for f in found),
+        )
+        want(
+            "and an unapplied migration's table is NOT also reported as "
+            "missing from the store, which would be the same fault twice",
+            not any(f.startswith("A") for f in found),
+        )
 
         # D: two files, one number. This is what hid C.
         (db / "006_commands.sql").write_text(
-            "CREATE TABLE IF NOT EXISTS commands (id text);\n",
-            encoding="utf-8")
+            "CREATE TABLE IF NOT EXISTS commands (id text);\n", encoding="utf-8"
+        )
         found = audit(db, {"jobs"}, {"v_cards"}, {"cards"}, {1})
-        want("two files claiming one version is finding D",
-             any(f.startswith("D") and "2 files" in f for f in found))
-        want("and the collision names BOTH files, so it is actionable",
-             any("006_commands.sql" in f and "006_sky_knowledge.sql" in f
-                 for f in found if f.startswith("D")))
+        want(
+            "two files claiming one version is finding D",
+            any(f.startswith("D") and "2 files" in f for f in found),
+        )
+        want(
+            "and the collision names BOTH files, so it is actionable",
+            any(
+                "006_commands.sql" in f and "006_sky_knowledge.sql" in f
+                for f in found
+                if f.startswith("D")
+            ),
+        )
 
         # A DECLARED NO-OP IS NOT A FINDING. Red-proven by dropping the marker
         # check: `db/003_heartbeat.sql`, which golden rule A7 retired and which
@@ -250,18 +298,24 @@ def self_test() -> int:
         # nothing can clear is an alarm that gets read past.
         (db / "003_heartbeat.sql").write_text(
             "-- schema-check: no-op\n-- applies nothing, A7 retired it\n",
-            encoding="utf-8")
+            encoding="utf-8",
+        )
         found = audit(db, {"jobs"}, {"v_cards"}, {"cards"}, {1})
-        want("a migration that declares itself a no-op is not reported unapplied",
-             not any("003_heartbeat" in f for f in found))
-        want("and a file WITHOUT the marker still is",
-             any("006_sky" in f for f in found))
+        want(
+            "a migration that declares itself a no-op is not reported unapplied",
+            not any("003_heartbeat" in f for f in found),
+        )
+        want(
+            "and a file WITHOUT the marker still is", any("006_sky" in f for f in found)
+        )
 
         # A MISSING db/ DIRECTORY MUST NOT READ AS CLEAN: with nothing declared,
         # every live object is unreproducible and that is the honest answer.
         found = audit(Path(tmp) / "nope", {"jobs"}, set(), set(), set())
-        want("a missing db/ directory does not read as clean",
-             any(f.startswith("A") for f in found))
+        want(
+            "a missing db/ directory does not read as clean",
+            any(f.startswith("A") for f in found),
+        )
 
     if fails:
         print(f"\nschema-check self-test: {len(fails)} of {checks} FAILED")

@@ -47,8 +47,9 @@ def _rel_md(target: Path) -> list[str]:
     return sorted(p.relative_to(target).as_posix() for p in target.rglob("*.md"))
 
 
-def problems(repo: Path, target: Path, want: list[str],
-             check_targets: bool = True) -> list[str]:
+def problems(
+    repo: Path, target: Path, want: list[str], check_targets: bool = True
+) -> list[str]:
     """What is wrong with `target`, in plain words. Empty means right.
     `check_targets=False` skips where each link points, for a caller (the lint
     in a lane worktree) whose repo is not the checkout the links point into."""
@@ -58,7 +59,7 @@ def problems(repo: Path, target: Path, want: list[str],
     if not target.is_dir():
         return [f"{target} does not exist, so CLAUDE.md's imports cannot resolve"]
     found = _rel_md(target)
-    need = [w[len(rules):] for w in want]
+    need = [w[len(rules) :] for w in want]
     out = []
     for rel in found:
         if rel not in need:
@@ -68,7 +69,9 @@ def problems(repo: Path, target: Path, want: list[str],
         src = repo / rules / rel
         if not link.is_symlink():
             out.append(f"{rel} is missing or is not a link")
-        elif check_targets and Path(os.path.realpath(link)) != Path(os.path.realpath(src)):
+        elif check_targets and Path(os.path.realpath(link)) != Path(
+            os.path.realpath(src)
+        ):
             out.append(f"{rel} links somewhere other than {src}")
     return out
 
@@ -88,7 +91,7 @@ def apply(repo: Path, target: Path, want: list[str]) -> list[str]:
     if target.is_symlink():
         _remove_link(target)
     target.mkdir(parents=True, exist_ok=True)
-    need = [w[len(rules):] for w in want]
+    need = [w[len(rules) :] for w in want]
     stuck = []
     for rel in _rel_md(target):
         if rel in need:
@@ -97,7 +100,9 @@ def apply(repo: Path, target: Path, want: list[str]) -> list[str]:
         if p.is_symlink():
             _remove_link(p)
         else:
-            stuck.append(f"{p} is a real file, not a link; moved nothing, delete it by hand")
+            stuck.append(
+                f"{p} is a real file, not a link; moved nothing, delete it by hand"
+            )
     for rel in need:
         link, src = target / rel, repo / rules / rel
         if link.is_symlink():
@@ -126,10 +131,14 @@ def run(repo: Path, target: Path, do_apply: bool) -> int:
         print(f"claude-rules-link: WRONG: {p}")
     if left:
         if not do_apply:
-            print("claude-rules-link: fix with: python tools/claude-rules-link.py --apply")
+            print(
+                "claude-rules-link: fix with: python tools/claude-rules-link.py --apply"
+            )
         return 1
-    print(f"claude-rules-link: {target} holds exactly the {len(want)} imported "
-          f"rule file(s), as links")
+    print(
+        f"claude-rules-link: {target} holds exactly the {len(want)} imported "
+        f"rule file(s), as links"
+    )
     return 0
 
 
@@ -151,7 +160,8 @@ def self_test() -> int:
             (repo / "rules" / rel).write_text("x", encoding="utf-8")
         (repo / "CLAUDE.md").write_text(
             "# g\n@rules/shared/a.md\n@rules/shared/b.md\nsee `rules/claude/jobs.md`\n",
-            encoding="utf-8")
+            encoding="utf-8",
+        )
         return repo
 
     with tempfile.TemporaryDirectory() as t:
@@ -164,36 +174,51 @@ def self_test() -> int:
         except OSError as exc:
             print(f"self-test: CANNOT CREATE LINKS here ({exc}), so nothing was tested")
             return 1
-        want_("imports are read from CLAUDE.md, prose mentions are not",
-              wanted(repo) == ["rules/shared/a.md", "rules/shared/b.md"])
-        want_("a link to the whole folder is wrong",
-              run(repo, target, False) == 1)
+        want_(
+            "imports are read from CLAUDE.md, prose mentions are not",
+            wanted(repo) == ["rules/shared/a.md", "rules/shared/b.md"],
+        )
+        want_("a link to the whole folder is wrong", run(repo, target, False) == 1)
         want_("apply makes it right", run(repo, target, True) == 0)
-        want_("only the two imports are left",
-              _rel_md(target) == ["shared/a.md", "shared/b.md"])
-        want_("the repo's own files survive removing the folder link",
-              (repo / "rules" / "claude" / "jobs.md").is_file()
-              and (repo / "rules" / "shared" / "lanes.md").is_file())
-        want_("each one links to the repo copy",
-              Path(os.path.realpath(target / "shared" / "a.md"))
-              == Path(os.path.realpath(repo / "rules" / "shared" / "a.md")))
+        want_(
+            "only the two imports are left",
+            _rel_md(target) == ["shared/a.md", "shared/b.md"],
+        )
+        want_(
+            "the repo's own files survive removing the folder link",
+            (repo / "rules" / "claude" / "jobs.md").is_file()
+            and (repo / "rules" / "shared" / "lanes.md").is_file(),
+        )
+        want_(
+            "each one links to the repo copy",
+            Path(os.path.realpath(target / "shared" / "a.md"))
+            == Path(os.path.realpath(repo / "rules" / "shared" / "a.md")),
+        )
         want_("a second apply changes nothing", run(repo, target, True) == 0)
         (repo / "CLAUDE.md").write_text("@rules/shared/a.md\n", encoding="utf-8")
-        want_("an import removed from CLAUDE.md makes its link wrong",
-              run(repo, target, False) == 1)
-        want_("and apply removes that link", run(repo, target, True) == 0
-              and _rel_md(target) == ["shared/a.md"])
+        want_(
+            "an import removed from CLAUDE.md makes its link wrong",
+            run(repo, target, False) == 1,
+        )
+        want_(
+            "and apply removes that link",
+            run(repo, target, True) == 0 and _rel_md(target) == ["shared/a.md"],
+        )
         (target / "shared" / "stray.md").write_text("real", encoding="utf-8")
-        want_("a real file in the way is refused and kept",
-              run(repo, target, True) == 1 and (target / "shared" / "stray.md").is_file())
+        want_(
+            "a real file in the way is refused and kept",
+            run(repo, target, True) == 1 and (target / "shared" / "stray.md").is_file(),
+        )
 
     with tempfile.TemporaryDirectory() as t:
         td = Path(t)
         want_("no CLAUDE.md is exit 2", run(td, td / "rules", False) == 2)
         repo = repo_at(td)
-        want_("a missing target is wrong, and apply creates it",
-              run(repo, td / "none" / "rules", False) == 1
-              and run(repo, td / "none" / "rules", True) == 0)
+        want_(
+            "a missing target is wrong, and apply creates it",
+            run(repo, td / "none" / "rules", False) == 1
+            and run(repo, td / "none" / "rules", True) == 0,
+        )
 
     print(f"claude-rules-link self-test: {passed}/{total} checks passed")
     return 0 if passed == total else 1

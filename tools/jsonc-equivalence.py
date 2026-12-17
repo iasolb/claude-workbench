@@ -18,16 +18,22 @@ import shutil
 import tempfile
 from pathlib import Path
 
-CONFIG = Path(os.environ.get(
-    "OPENCODE_CONFIG", str(Path.home() / ".config" / "opencode" / "opencode.jsonc")
-)).expanduser()
-BACKUP = Path(os.environ.get(
-    "OPENCODE_CONFIG_BACKUP",
-    str(Path(tempfile.gettempdir()) / "opencode" / "config-original.jsonc"),
-)).expanduser()
-NOTES = Path(os.environ.get(
-    "OPENCODE_CONFIG_NOTES", str(CONFIG.parent / "opencode-config-notes.md")
-)).expanduser()
+CONFIG = Path(
+    os.environ.get(
+        "OPENCODE_CONFIG", str(Path.home() / ".config" / "opencode" / "opencode.jsonc")
+    )
+).expanduser()
+BACKUP = Path(
+    os.environ.get(
+        "OPENCODE_CONFIG_BACKUP",
+        str(Path(tempfile.gettempdir()) / "opencode" / "config-original.jsonc"),
+    )
+).expanduser()
+NOTES = Path(
+    os.environ.get(
+        "OPENCODE_CONFIG_NOTES", str(CONFIG.parent / "opencode-config-notes.md")
+    )
+).expanduser()
 
 
 def comment_lines(text: str) -> list[str]:
@@ -35,9 +41,12 @@ def comment_lines(text: str) -> list[str]:
 
 
 def strip_comments(text: str) -> str:
-    return "\n".join(
-        line for line in text.splitlines() if not line.lstrip().startswith("//")
-    ) + "\n"
+    return (
+        "\n".join(
+            line for line in text.splitlines() if not line.lstrip().startswith("//")
+        )
+        + "\n"
+    )
 
 
 def comment_text(line: str) -> str:
@@ -61,7 +70,9 @@ def make_notes(original: str) -> str:
         if pending:
             key = next_line_key(lines[index] if index < len(lines) else "")
             path = context + ([key] if key else [])
-            notes.append("### " + " > ".join(f'"{part}"' for part in path or ["General"]))
+            notes.append(
+                "### " + " > ".join(f'"{part}"' for part in path or ["General"])
+            )
             notes.extend(pending)
             notes.append("")
             pending = []
@@ -89,13 +100,21 @@ def update_context(line: str, context: list[str]) -> None:
 
 
 def canonical(text: str) -> str:
-    return json.dumps(json.loads(strip_comments(text)), sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return json.dumps(
+        json.loads(strip_comments(text)),
+        sort_keys=True,
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
 
 
 def run_self_test() -> None:
     with tempfile.TemporaryDirectory() as directory:
         fixture = Path(directory) / "fixture.jsonc"
-        fixture.write_text('{\n  "url": "https://example.test//keep",\n  // remove me\n  "value": 7\n}\n', encoding="utf-8")
+        fixture.write_text(
+            '{\n  "url": "https://example.test//keep",\n  // remove me\n  "value": 7\n}\n',
+            encoding="utf-8",
+        )
         stripped = strip_comments(fixture.read_text(encoding="utf-8"))
         assert "https://example.test//keep" in stripped
         assert "remove me" not in stripped
@@ -123,12 +142,16 @@ def run_gate() -> None:
     print(f"json parses: {'PASS' if parses else 'FAIL'}")
     digest = hashlib.sha256(canonical(live).encode("utf-8")).hexdigest()
     original_digest = hashlib.sha256(canonical(original).encode("utf-8")).hexdigest()
-    print(f"config equivalence: {'PASS' if digest == original_digest else 'FAIL'} ({digest})")
+    print(
+        f"config equivalence: {'PASS' if digest == original_digest else 'FAIL'} ({digest})"
+    )
     print(f"backup bytes: {len(original.encode('utf-8'))}")
     print(f"backup comments: {len(original_comments)}")
     texts = [comment_text(line) for line in original_comments if comment_text(line)]
     missing = [text for text in texts if text not in note_set]
-    print(f"comment text in notes: {'PASS' if not missing else 'FAIL'} ({len(texts)} checked)")
+    print(
+        f"comment text in notes: {'PASS' if not missing else 'FAIL'} ({len(texts)} checked)"
+    )
     print(f"bytes before: {len(original.encode('utf-8'))}")
     print(f"bytes after: {len(live.encode('utf-8'))}")
     print(f"comment lines moved: {len(original_comments)}")

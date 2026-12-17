@@ -130,27 +130,39 @@ def rows_for(rel: str, text: str) -> tuple[list[dict], list[str]]:
             refusals.append(f"a heading produced an empty slug: {title!r}")
             continue
         if not body:
-            refusals.append(f"heading with no body, so there is nothing to "
-                            f"store: {title!r}")
+            refusals.append(
+                f"heading with no body, so there is nothing to store: {title!r}"
+            )
             continue
         if stamp_of(title)[0] is None and len(body) > CONTAINER_BYTES:
-            refusals.append(f"REFUSED, {title!r} looks like a SECTION "
-                            f"CONTAINER, not a finding: no date in the heading "
-                            f"and {len(body)} bytes of body, over the "
-                            f"{CONTAINER_BYTES}-byte limit. Split it into "
-                            f"dated findings, or import it at a deeper "
-                            f"heading level")
+            refusals.append(
+                f"REFUSED, {title!r} looks like a SECTION "
+                f"CONTAINER, not a finding: no date in the heading "
+                f"and {len(body)} bytes of body, over the "
+                f"{CONTAINER_BYTES}-byte limit. Split it into "
+                f"dated findings, or import it at a deeper "
+                f"heading level"
+            )
             continue
         if slug in seen:
-            refusals.append(f"REFUSED, two headings map to the slug {slug!r}: "
-                            f"{seen[slug]!r} and {title!r}. One would silently "
-                            f"overwrite the other")
+            refusals.append(
+                f"REFUSED, two headings map to the slug {slug!r}: "
+                f"{seen[slug]!r} and {title!r}. One would silently "
+                f"overwrite the other"
+            )
             continue
         seen[slug] = title
         occurred, persona = stamp_of(title)
-        rows.append({"slug": slug, "title": title, "body": body,
-                     "occurred_on": occurred, "persona": persona,
-                     "source_file": rel})
+        rows.append(
+            {
+                "slug": slug,
+                "title": title,
+                "body": body,
+                "occurred_on": occurred,
+                "persona": persona,
+                "source_file": rel,
+            }
+        )
     return rows, refusals
 
 
@@ -179,25 +191,30 @@ def run(path: Path, apply: bool) -> int:
     try:
         rel = path.relative_to(REPO).as_posix()
     except ValueError:
-        print(f"log-to-store: {path} is outside {REPO}, so it has no "
-              f"repo-relative name to record", file=sys.stderr)
+        print(
+            f"log-to-store: {path} is outside {REPO}, so it has no "
+            f"repo-relative name to record",
+            file=sys.stderr,
+        )
         return 2
     if not path.is_file():
         print(f"log-to-store: no such file: {path}", file=sys.stderr)
         return 2
     text = path.read_text(encoding="utf-8")
     if LOADABLE_MARKER not in text:
-        print(f"log-to-store: {rel} does not carry the marker "
-              f"`{LOADABLE_MARKER}`, so it is not a findings log. Add the "
-              f"marker deliberately, or you are about to store some other "
-              f"file's headings as findings.", file=sys.stderr)
+        print(
+            f"log-to-store: {rel} does not carry the marker "
+            f"`{LOADABLE_MARKER}`, so it is not a findings log. Add the "
+            f"marker deliberately, or you are about to store some other "
+            f"file's headings as findings.",
+            file=sys.stderr,
+        )
         return 2
     rows, refusals = rows_for(rel, text)
     for line in refusals:
         print(f"  {line}", file=sys.stderr)
     dated = sum(1 for r in rows if r["occurred_on"])
-    print(f"  {rel}: {len(rows)} finding(s), {dated} dated, "
-          f"{len(refusals)} refused")
+    print(f"  {rel}: {len(rows)} finding(s), {dated} dated, {len(refusals)} refused")
     if not apply:
         for r in rows[:5]:
             print(f"    {r['occurred_on'] or '(undated)'}  {r['slug']}")
@@ -218,12 +235,15 @@ def run(path: Path, apply: bool) -> int:
             # Re-loading the SAME file is still an upsert, which is what makes
             # "append here then re-run" safe.
             owner = memdb._query(
-                "select source_file from findings where slug = %s",
-                (r["slug"],))
+                "select source_file from findings where slug = %s", (r["slug"],)
+            )
             if owner and str(owner[0][0]) != r["source_file"]:
-                print(f"  REFUSED {r['slug']}: already loaded from "
-                      f"{owner[0][0]}. Two files claim one slug; rename the "
-                      f"heading rather than overwriting", file=sys.stderr)
+                print(
+                    f"  REFUSED {r['slug']}: already loaded from "
+                    f"{owner[0][0]}. Two files claim one slug; rename the "
+                    f"heading rather than overwriting",
+                    file=sys.stderr,
+                )
                 refusals.append(r["slug"])
                 continue
             memdb._query(
@@ -232,8 +252,16 @@ def run(path: Path, apply: bool) -> int:
                 "on conflict (slug) do update set title = excluded.title, "
                 "body = excluded.body, occurred_on = excluded.occurred_on, "
                 "persona = excluded.persona, source_file = excluded.source_file",
-                (r["slug"], r["title"], r["body"], r["occurred_on"],
-                 r["persona"], r["source_file"]), write=True)
+                (
+                    r["slug"],
+                    r["title"],
+                    r["body"],
+                    r["occurred_on"],
+                    r["persona"],
+                    r["source_file"],
+                ),
+                write=True,
+            )
             written += 1
         except Exception as exc:
             print(f"  FAILED {r['slug']}: {exc}", file=sys.stderr)
@@ -264,72 +292,103 @@ def self_test() -> int:
         if not cond:
             fails.append(label)
 
-    want("a trailing stamp is stripped out of the slug",
-         slugify("A GATE THAT LIES (2026-09-13 evening, quarterback)")
-         == "a_gate_that_lies")
-    want("a leading stamp is stripped too, because both spellings exist",
-         slugify("2026-09-07 quarterback: THIRD INSTANCE, a suite that cannot fail")
-         == "third_instance_a_suite_that_cannot_fail")
-    want("the date and persona come out of a trailing stamp",
-         stamp_of("A GATE (2026-09-13 evening, quarterback)")
-         == ("2026-09-13", "quarterback"))
-    want("and out of a leading one",
-         stamp_of("2026-09-07 quarterback: THIRD INSTANCE")
-         == ("2026-09-07", "quarterback"))
+    want(
+        "a trailing stamp is stripped out of the slug",
+        slugify("A GATE THAT LIES (2026-09-13 evening, quarterback)")
+        == "a_gate_that_lies",
+    )
+    want(
+        "a leading stamp is stripped too, because both spellings exist",
+        slugify("2026-09-07 quarterback: THIRD INSTANCE, a suite that cannot fail")
+        == "third_instance_a_suite_that_cannot_fail",
+    )
+    want(
+        "the date and persona come out of a trailing stamp",
+        stamp_of("A GATE (2026-09-13 evening, quarterback)")
+        == ("2026-09-13", "quarterback"),
+    )
+    want(
+        "and out of a leading one",
+        stamp_of("2026-09-07 quarterback: THIRD INSTANCE")
+        == ("2026-09-07", "quarterback"),
+    )
     # NULL RATHER THAN A GUESS. Red-proven by defaulting the date to today: an
     # undated finding then sorts as the newest thing in the table forever.
-    want("an undated heading yields NO date, never an invented one",
-         stamp_of("Traps in the ExampleProject codebase") == (None, None))
+    want(
+        "an undated heading yields NO date, never an invented one",
+        stamp_of("Traps in the ExampleProject codebase") == (None, None),
+    )
 
-    doc = ("# Title\n\npreamble line\n\n"
-           "## FIRST FINDING (2026-09-01)\n\nbody one\n\n"
-           "### a sub-finding\n\nstill finding one\n\n"
-           "## SECOND FINDING (2026-09-02)\n\nbody two\n")
+    doc = (
+        "# Title\n\npreamble line\n\n"
+        "## FIRST FINDING (2026-09-01)\n\nbody one\n\n"
+        "### a sub-finding\n\nstill finding one\n\n"
+        "## SECOND FINDING (2026-09-02)\n\nbody two\n"
+    )
     pre, found = sections(doc)
-    want("the preamble before the first heading is not a finding",
-         "preamble line" in pre and len(found) == 2)
+    want(
+        "the preamble before the first heading is not a finding",
+        "preamble line" in pre and len(found) == 2,
+    )
     # A LEVEL-3 HEADING IS PART OF ITS PARENT. Red-proven by splitting on
     # `#{2,3}`: "still finding one" becomes a finding of its own whose subject
     # is a heading it no longer sits under.
-    want("a level-3 heading stays inside its parent finding",
-         "a sub-finding" in found[0][1] and "still finding one" in found[0][1])
-    want("bodies do not bleed into each other",
-         "body two" not in found[0][1] and "body one" not in found[1][1])
+    want(
+        "a level-3 heading stays inside its parent finding",
+        "a sub-finding" in found[0][1] and "still finding one" in found[0][1],
+    )
+    want(
+        "bodies do not bleed into each other",
+        "body two" not in found[0][1] and "body one" not in found[1][1],
+    )
 
     rows, refusals = rows_for("x.md", doc)
-    want("every section becomes a row with its date",
-         len(rows) == 2 and rows[0]["occurred_on"] == "2026-09-01"
-         and not refusals)
-    want("and the source file rides along, so a row knows where it came from",
-         all(r["source_file"] == "x.md" for r in rows))
+    want(
+        "every section becomes a row with its date",
+        len(rows) == 2 and rows[0]["occurred_on"] == "2026-09-01" and not refusals,
+    )
+    want(
+        "and the source file rides along, so a row knows where it came from",
+        all(r["source_file"] == "x.md" for r in rows),
+    )
 
     # A COLLISION REFUSES. Red-proven by dropping the `seen` check: the second
     # section overwrites the first and nothing records that it existed.
-    dup = ("## SAME NAME (2026-09-01)\n\none\n\n"
-           "## SAME NAME (2026-09-02)\n\ntwo\n")
+    dup = "## SAME NAME (2026-09-01)\n\none\n\n## SAME NAME (2026-09-02)\n\ntwo\n"
     rows, refusals = rows_for("x.md", dup)
-    want("two headings with one slug REFUSE instead of overwriting",
-         len(rows) == 1 and len(refusals) == 1
-         and "REFUSED" in refusals[0])
+    want(
+        "two headings with one slug REFUSE instead of overwriting",
+        len(rows) == 1 and len(refusals) == 1 and "REFUSED" in refusals[0],
+    )
 
     empty = "## A HEADING WITH NOTHING UNDER IT (2026-09-01)\n\n"
     rows, refusals = rows_for("x.md", empty)
     big = "x" * (CONTAINER_BYTES + 1)
     container_rows, container_refusals = rows_for(
-        "f.md", f"## Live findings, lesson not yet a mechanism\n\n{big}\n")
-    want("an undated section with a huge body is REFUSED as a container",
-         container_rows == []
-         and any("SECTION CONTAINER" in r for r in container_refusals))
-    want("and the refusal names the byte size, so the limit is checkable",
-         any(str(CONTAINER_BYTES + 1) in r for r in container_refusals))
+        "f.md", f"## Live findings, lesson not yet a mechanism\n\n{big}\n"
+    )
+    want(
+        "an undated section with a huge body is REFUSED as a container",
+        container_rows == []
+        and any("SECTION CONTAINER" in r for r in container_refusals),
+    )
+    want(
+        "and the refusal names the byte size, so the limit is checkable",
+        any(str(CONTAINER_BYTES + 1) in r for r in container_refusals),
+    )
     dated_rows, _dated_refusals = rows_for(
-        "f.md", f"## 2026-09-07 quarterback: a real long finding\n\n{big}\n")
-    want("a DATED section of the same size is kept, because size alone is not "
-         "the test", len(dated_rows) == 1)
-    short_rows, _short_refusals = rows_for(
-        "f.md", "## An undated short note\n\nbody\n")
-    want("and an UNDATED SHORT section is kept, because datelessness alone is "
-         "not the test either", len(short_rows) == 1)
+        "f.md", f"## 2026-09-07 quarterback: a real long finding\n\n{big}\n"
+    )
+    want(
+        "a DATED section of the same size is kept, because size alone is not the test",
+        len(dated_rows) == 1,
+    )
+    short_rows, _short_refusals = rows_for("f.md", "## An undated short note\n\nbody\n")
+    want(
+        "and an UNDATED SHORT section is kept, because datelessness alone is "
+        "not the test either",
+        len(short_rows) == 1,
+    )
     # RESTORED 2026-09-20. Order 131's driver DELETED the assertion below and
     # left a comment calling it a duplicate tail. It was not a duplicate: it is
     # the only check that an empty section is refused rather than stored, and
@@ -339,23 +398,29 @@ def self_test() -> int:
     # model: the order's AFTER block ENDED on the anchor line, so the driver
     # treated the anchor as text to replace. An anchor is never re-emitted at
     # the END of a replacement block.
-    want("a heading with no body is refused, not stored as an empty finding",
-         rows == [] and len(refusals) == 1
-         and "nothing to store" in refusals[0])
+    want(
+        "a heading with no body is refused, not stored as an empty finding",
+        rows == [] and len(refusals) == 1 and "nothing to store" in refusals[0],
+    )
 
-    want("a file with no level-2 headings produces no rows and no crash",
-         rows_for("x.md", "# just a title\n\nsome prose\n") == ([], []))
+    want(
+        "a file with no level-2 headings produces no rows and no crash",
+        rows_for("x.md", "# just a title\n\nsome prose\n") == ([], []),
+    )
 
     # A RELATIVE PATH IS REPO-RELATIVE, NEVER cwd-RELATIVE. Red-proven by
     # reverting to `Path(raw).resolve()`: the documented invocation
     # `tools/log-to-store.py reports/personas/_LOG.md` then dies, because a
     # session here runs from one level ABOVE the repo.
-    want("a relative path resolves against the repo, not the session's cwd",
-         resolve_in_repo("reports/personas/_LOG.md")
-         == (REPO / "reports" / "personas" / "_LOG.md").resolve())
-    want("and an absolute path is left exactly as given",
-         resolve_in_repo(str(REPO / "README.md"))
-         == (REPO / "README.md").resolve())
+    want(
+        "a relative path resolves against the repo, not the session's cwd",
+        resolve_in_repo("reports/personas/_LOG.md")
+        == (REPO / "reports" / "personas" / "_LOG.md").resolve(),
+    )
+    want(
+        "and an absolute path is left exactly as given",
+        resolve_in_repo(str(REPO / "README.md")) == (REPO / "README.md").resolve(),
+    )
 
     if fails:
         print(f"\nlog-to-store self-test: {len(fails)} of {checks} FAILED")

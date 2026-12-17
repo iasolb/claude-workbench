@@ -14,11 +14,16 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
-CHECKS = ["bare_interpreters", "dead_path_rules", "gitignore_tracked",
-          "secret_shaped_keys", "stale_seen_ticks"]
+CHECKS = [
+    "bare_interpreters",
+    "dead_path_rules",
+    "gitignore_tracked",
+    "secret_shaped_keys",
+    "stale_seen_ticks",
+]
 ARTIFACT_REL = "state/routines/config-review.toon"
 
 
@@ -30,12 +35,30 @@ def default_out(root):
 
 
 TEMP_SUFFIXES = {".log", ".pid", ".tmp"}
-TEXT_SUFFIXES = {".md", ".txt", ".json", ".py", ".toml", ".yaml", ".yml",
-                 ".sh", ".ps1", ".psm1", ".csv", ".tsv", ".ini", ".cfg",
-                 ".html", ".js", ".ts", ".sql", ".env"}
+TEXT_SUFFIXES = {
+    ".md",
+    ".txt",
+    ".json",
+    ".py",
+    ".toml",
+    ".yaml",
+    ".yml",
+    ".sh",
+    ".ps1",
+    ".psm1",
+    ".csv",
+    ".tsv",
+    ".ini",
+    ".cfg",
+    ".html",
+    ".js",
+    ".ts",
+    ".sql",
+    ".env",
+}
 MAX_SCAN_BYTES = 2 * 1024 * 1024
 
-RULE_LINE_RE = re.compile(r'\b(Read|Edit)\(([^)]+)\)')
+RULE_LINE_RE = re.compile(r"\b(Read|Edit)\(([^)]+)\)")
 BARE_RE = re.compile(r"(?<![\w./\\:-])(pytest|py\.test|pip3?|python3?)(?![\w.-])")
 GHP_RE = re.compile(r"\bgh[pousr]_[A-Za-z0-9]{16,}\b")
 GHP_LOOSE_RE = re.compile(r"gh[pousr]_[A-Za-z0-9]{16,}")
@@ -46,18 +69,19 @@ PURE_HEX_RE = re.compile(r"[0-9a-fA-F]{40,}")
 TICK_RE = re.compile(r"^-\s*\[[xX ]\].*?\brev\s+([0-9a-fA-F]{7,40})\b")
 SECRET_CONTEXT_RE = re.compile(
     r"(?:=|:)\s*[\"']?[A-Za-z0-9+/=]{40,}[\"']?"
-    r"|[\"'][A-Za-z0-9+/=]{40,}[\"']")
+    r"|[\"'][A-Za-z0-9+/=]{40,}[\"']"
+)
 
 
 def utc_now():
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def tracked_files(root):
     try:
         proc = subprocess.run(
-            ["git", "-C", str(root), "ls-files", "-z"],
-            capture_output=True, timeout=60)
+            ["git", "-C", str(root), "ls-files", "-z"], capture_output=True, timeout=60
+        )
         if proc.returncode == 0:
             names = proc.stdout.decode("utf-8", "replace").split("\0")
             return [n.replace("\\", "/") for n in names if n]
@@ -68,8 +92,7 @@ def tracked_files(root):
         dirnames[:] = [d for d in dirnames if d != ".git"]
         for fn in filenames:
             full = Path(dirpath) / fn
-            out.append(full.resolve().relative_to(Path(root).resolve())
-                       .as_posix())
+            out.append(full.resolve().relative_to(Path(root).resolve()).as_posix())
     return sorted(out)
 
 
@@ -78,12 +101,16 @@ def git_ancestry(root):
     try:
         proc = subprocess.run(
             ["git", "-C", str(root), "rev-list", "HEAD"],
-            capture_output=True, timeout=60)
+            capture_output=True,
+            timeout=60,
+        )
         if proc.returncode != 0:
             return False, set()
-        return True, {line.strip().lower()
-                      for line in proc.stdout.decode("ascii", "replace").splitlines()
-                      if line.strip()}
+        return True, {
+            line.strip().lower()
+            for line in proc.stdout.decode("ascii", "replace").splitlines()
+            if line.strip()
+        }
     except Exception:
         return False, set()
 
@@ -114,11 +141,9 @@ def _rule_target(spec):
         return None, "wildcard-only rule resolves to no path"
     m = re.match(r"^//([A-Za-z])/(.*)$", base)
     if m:
-        return "{}:\\{}".format(m.group(1).upper(),
-                                m.group(2).replace("/", "\\")), None
+        return "{}:\\{}".format(m.group(1).upper(), m.group(2).replace("/", "\\")), None
     if re.match(r"^[A-Za-z]:[\\/]", base):
-        return None, ("drive-letter form matches nothing "
-                      "(normalise to //c/...)")
+        return None, ("drive-letter form matches nothing (normalise to //c/...)")
     if re.match(r"^//[^/]{2,}", base):
         # A double slash before a multi-letter segment is the POSIX absolute
         # form, the OTHER machine's path in a shared settings.json: valid
@@ -127,8 +152,7 @@ def _rule_target(spec):
         return None, None
     m = re.match(r"^/[A-Za-z]/(.*)$", base)
     if m or base.startswith("/"):
-        return None, ("single-slash /c/... form matches nothing "
-                      "(normalise to //c/...)")
+        return None, ("single-slash /c/... form matches nothing (normalise to //c/...)")
     return base, None
 
 
@@ -150,13 +174,23 @@ def check_dead_paths(root):
         if target is None and reason is None:
             continue
         if reason:
-            findings.append({"check": "dead_path_rules", "path": "settings.json",
-                             "line": lineno,
-                             "detail": "%s: %s" % (rule, reason)})
+            findings.append(
+                {
+                    "check": "dead_path_rules",
+                    "path": "settings.json",
+                    "line": lineno,
+                    "detail": "%s: %s" % (rule, reason),
+                }
+            )
         elif not os.path.exists(target):
-            findings.append({"check": "dead_path_rules", "path": "settings.json",
-                             "line": lineno,
-                             "detail": "%s: target does not exist" % rule})
+            findings.append(
+                {
+                    "check": "dead_path_rules",
+                    "path": "settings.json",
+                    "line": lineno,
+                    "detail": "%s: target does not exist" % rule,
+                }
+            )
     return findings
 
 
@@ -171,7 +205,7 @@ def _bare_hits(line):
     and `import pytest` / `from pytest`, which name a module, not a command."""
     hits = set()
     for m in BARE_RE.finditer(line):
-        if line[:m.start()].rstrip().endswith(("-m", "import", "from")):
+        if line[: m.start()].rstrip().endswith(("-m", "import", "from")):
             continue
         hits.add(m.group(0))
     return sorted(hits)
@@ -203,21 +237,30 @@ def check_bare_interpreters(root, tracked):
                 continue
             hits = _bare_hits(line)
             if hits:
-                findings.append({
-                    "check": "bare_interpreters", "path": name,
-                    "line": lineno,
-                    "detail": "bare %s: %s" % (
-                        "+".join(hits),
-                        redact(line.strip())[:120])})
+                findings.append(
+                    {
+                        "check": "bare_interpreters",
+                        "path": name,
+                        "line": lineno,
+                        "detail": "bare %s: %s"
+                        % ("+".join(hits), redact(line.strip())[:120]),
+                    }
+                )
     return findings
 
 
 def check_tracked_tempfiles(tracked):
-    return [{"check": "gitignore_tracked", "path": name, "line": 0,
-             "detail": "tracked %s file should be ignored or removed"
-                       % Path(name).suffix}
-            for name in tracked
-            if Path(name).suffix.lower() in TEMP_SUFFIXES]
+    return [
+        {
+            "check": "gitignore_tracked",
+            "path": name,
+            "line": 0,
+            "detail": "tracked %s file should be ignored or removed"
+            % Path(name).suffix,
+        }
+        for name in tracked
+        if Path(name).suffix.lower() in TEMP_SUFFIXES
+    ]
 
 
 def check_stale_ticks(root, tracked, ancestors, git_ok):
@@ -248,11 +291,14 @@ def check_stale_ticks(root, tracked, ancestors, git_ok):
             rev = m.group(1).lower()
             full = [a for a in ordered if a.startswith(rev)]
             if len(full) != 1 or full[0] not in ancestors:
-                findings.append({
-                    "check": "stale_seen_ticks", "path": name,
-                    "line": lineno,
-                    "detail": "tick rev %s is not an ancestor of HEAD"
-                              % rev})
+                findings.append(
+                    {
+                        "check": "stale_seen_ticks",
+                        "path": name,
+                        "line": lineno,
+                        "detail": "tick rev %s is not an ancestor of HEAD" % rev,
+                    }
+                )
     return findings
 
 
@@ -292,16 +338,20 @@ def check_secrets(root, tracked):
             continue
         text = blob.decode("utf-8", "replace")
         for lineno, line in enumerate(text.splitlines(), 1):
-            if name.startswith(prose_dirs) and not (GHP_LOOSE_RE.search(line) or
-                                                     JWT_LOOSE_RE.search(line)):
+            if name.startswith(prose_dirs) and not (
+                GHP_LOOSE_RE.search(line) or JWT_LOOSE_RE.search(line)
+            ):
                 continue
             kind = _scan_line_for_secret(line)
             if kind:
-                findings.append({
-                    "check": "secret_shaped_keys", "path": name,
-                    "line": lineno,
-                    "detail": "line matches %s; value never reported"
-                              % kind})
+                findings.append(
+                    {
+                        "check": "secret_shaped_keys",
+                        "path": name,
+                        "line": lineno,
+                        "detail": "line matches %s; value never reported" % kind,
+                    }
+                )
     return findings
 
 
@@ -316,14 +366,26 @@ def render_toon(report):
     """
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from toon import encode
-    return encode({
-        "produced_at": report["produced_at"],
-        "total_findings": len(report["findings"]),
-        "counts": [{"check": c, "total": report["counts"][c]} for c in CHECKS],
-        "findings": [{"check": f["check"], "path": f["path"],
-                      "line": f["line"], "detail": f["detail"]}
-                     for f in report["findings"]],
-    }) + "\n"
+
+    return (
+        encode(
+            {
+                "produced_at": report["produced_at"],
+                "total_findings": len(report["findings"]),
+                "counts": [{"check": c, "total": report["counts"][c]} for c in CHECKS],
+                "findings": [
+                    {
+                        "check": f["check"],
+                        "path": f["path"],
+                        "line": f["line"],
+                        "detail": f["detail"],
+                    }
+                    for f in report["findings"]
+                ],
+            }
+        )
+        + "\n"
+    )
 
 
 def run_audit(root, tracked=None, ancestors=None, git_ok=None):
@@ -349,8 +411,7 @@ def summarize(report):
     for c in CHECKS:
         lines.append("  %-20s %d" % (c, report["counts"][c]))
     for f in report["findings"]:
-        lines.append("  %s %s:%d %s" % (f["check"], f["path"], f["line"],
-                                        f["detail"]))
+        lines.append("  %s %s:%d %s" % (f["check"], f["path"], f["line"], f["detail"]))
     return "\n".join(lines)
 
 
@@ -373,41 +434,49 @@ def self_test():
                 ],
             }
         }
-        (fixture / "settings.json").write_text(json.dumps(settings, indent=2),
-                                               encoding="utf-8")
+        (fixture / "settings.json").write_text(
+            json.dumps(settings, indent=2), encoding="utf-8"
+        )
         (fixture / "queue" / "bare.md").write_text(
             "# notes\nrun: `pytest -q`\nthen: `pip install requests`\n"
             "fine: C:\\Python313\\python.exe tools/lint.py\n",
-            encoding="utf-8")
+            encoding="utf-8",
+        )
         (fixture / "queue" / "fenced.md").write_text(
-            "# notes\n```sh\npytest -q\n```\n", encoding="utf-8")
+            "# notes\n```sh\npytest -q\n```\n", encoding="utf-8"
+        )
         (fixture / "queue" / "canonical.md").write_text(
             "# notes\n```sh\nC:/venv/python.exe -m pytest -q\n```\n"
             "```python\nimport pytest\nfrom pytest import raises\n```\n",
-            encoding="utf-8")
+            encoding="utf-8",
+        )
         (fixture / "queue" / "done").mkdir()
         (fixture / "queue" / "done" / "old.md").write_text(
             "# old\n```sh\npytest -q\n```\n## Seen\n"
             "- [x] windows 2026-08-01 06:00 rev abcdef1234567\n",
-            encoding="utf-8")
+            encoding="utf-8",
+        )
         (fixture / "conf.json").write_text(
-            '{"cmd": "/c/' + 'home/someone/AppData/Local/Programs/Python/Python313/py"}\n',
-            encoding="utf-8")
+            '{"cmd": "/c/'
+            + 'home/someone/AppData/Local/Programs/Python/Python313/py"}\n',
+            encoding="utf-8",
+        )
         (fixture / "docs" / "prose.md").write_text(
             "A bare pytest belongs in prose, not a command.\n"
             "Example text: Abcdefghijklmnopqrstuvwxyz0123456789+/abcd\n"
             "A real ghp_Abcdefghijklmnop token is still reported.\n",
-            encoding="utf-8")
-        (fixture / "secrets.txt").write_text("api_key = %s\n" % token_value,
-                                             encoding="utf-8")
+            encoding="utf-8",
+        )
+        (fixture / "secrets.txt").write_text(
+            "api_key = %s\n" % token_value, encoding="utf-8"
+        )
         (fixture / "leftover.log").write_text("noise\n", encoding="utf-8")
         (fixture / "ledger.md").write_text(
-            "## Seen\n- [x] windows 2026-08-22 06:00 rev deadbeefcafe123\n"
-            "- [ ] mac\n",
-            encoding="utf-8")
+            "## Seen\n- [x] windows 2026-08-22 06:00 rev deadbeefcafe123\n- [ ] mac\n",
+            encoding="utf-8",
+        )
 
-        report = run_audit(fixture, tracked=None,
-                           ancestors=frozenset(), git_ok=True)
+        report = run_audit(fixture, tracked=None, ancestors=frozenset(), git_ok=True)
         artifact = render_toon(report)
         failures = []
 
@@ -415,63 +484,105 @@ def self_test():
             if not cond:
                 failures.append(label)
 
-        expect(report["counts"]["dead_path_rules"] == 2,
-               "expected 2 dead path rules, got %d"
-               % report["counts"]["dead_path_rules"])
-        expect(any("nonexistent-config-review-target" in f["detail"]
-                   for f in report["findings"]), "missing-path rule not found")
-        expect(any("normalise to //c/..." in f["detail"]
-                   for f in report["findings"]),
-               "drive-letter spelling rule not flagged")
-        expect(report["counts"]["bare_interpreters"] == 1,
-               "expected 1 bare interpreter hit, got %d"
-               % report["counts"]["bare_interpreters"])
-        expect(any(f["path"] == "queue/fenced.md" and f["line"] == 3
-                   and "pytest" in f["detail"] for f in report["findings"]),
-               "planted bare pytest not found")
-        expect(not any(f["path"] == "queue/bare.md" and f["line"] == 4
-                       for f in report["findings"]),
-               "absolute-path python was flagged")
-        expect(report["counts"]["gitignore_tracked"] == 1,
-               "tracked leftover.log not flagged")
-        expect(report["counts"]["stale_seen_ticks"] == 1,
-               "stale Seen tick not flagged")
-        expect(any("deadbeefcafe123" in f["detail"]
-                   for f in report["findings"]), "stale rev not named")
-        expect(report["counts"]["secret_shaped_keys"] == 2,
-               "planted secret-shaped values not flagged")
-        expect(not any(f["path"] == "docs/prose.md" and
-                       "base64-like" in f["detail"]
-                       for f in report["findings"]),
-               "prose base64-like run was flagged")
-        expect(any(f["path"] == "docs/prose.md" and
-                   "github-token-shaped" in f["detail"]
-                   for f in report["findings"]),
-               "literal ghp_ token in prose was not flagged")
+        expect(
+            report["counts"]["dead_path_rules"] == 2,
+            "expected 2 dead path rules, got %d" % report["counts"]["dead_path_rules"],
+        )
+        expect(
+            any(
+                "nonexistent-config-review-target" in f["detail"]
+                for f in report["findings"]
+            ),
+            "missing-path rule not found",
+        )
+        expect(
+            any("normalise to //c/..." in f["detail"] for f in report["findings"]),
+            "drive-letter spelling rule not flagged",
+        )
+        expect(
+            report["counts"]["bare_interpreters"] == 1,
+            "expected 1 bare interpreter hit, got %d"
+            % report["counts"]["bare_interpreters"],
+        )
+        expect(
+            any(
+                f["path"] == "queue/fenced.md"
+                and f["line"] == 3
+                and "pytest" in f["detail"]
+                for f in report["findings"]
+            ),
+            "planted bare pytest not found",
+        )
+        expect(
+            not any(
+                f["path"] == "queue/bare.md" and f["line"] == 4
+                for f in report["findings"]
+            ),
+            "absolute-path python was flagged",
+        )
+        expect(
+            report["counts"]["gitignore_tracked"] == 1,
+            "tracked leftover.log not flagged",
+        )
+        expect(report["counts"]["stale_seen_ticks"] == 1, "stale Seen tick not flagged")
+        expect(
+            any("deadbeefcafe123" in f["detail"] for f in report["findings"]),
+            "stale rev not named",
+        )
+        expect(
+            report["counts"]["secret_shaped_keys"] == 2,
+            "planted secret-shaped values not flagged",
+        )
+        expect(
+            not any(
+                f["path"] == "docs/prose.md" and "base64-like" in f["detail"]
+                for f in report["findings"]
+            ),
+            "prose base64-like run was flagged",
+        )
+        expect(
+            any(
+                f["path"] == "docs/prose.md" and "github-token-shaped" in f["detail"]
+                for f in report["findings"]
+            ),
+            "literal ghp_ token in prose was not flagged",
+        )
         expect(token_value not in artifact, "token VALUE leaked into artifact")
-        expect(token_value not in summarize(report),
-               "token VALUE leaked into stdout summary")
-        expect(default_out(Path("/x/memory-bank"))
-               == Path("/x/state/routines/config-review.toon"),
-               "default artifact is not in the landing zone beside the repo")
-        expect(not any(f["path"] == "queue/canonical.md"
-                       for f in report["findings"]),
-               "`-m pytest` or `import pytest` was flagged as a bare interpreter")
-        expect(not any(f["path"].startswith("queue/done/")
-                       for f in report["findings"]),
-               "an archived done/ file was audited")
-        expect(not any(f["path"] == "conf.json" for f in report["findings"]),
-               "a long file path was flagged as a base64 secret")
-        expect(not any("someone/dev" in f["detail"] for f in report["findings"]),
-               "the other machine's double-slash absolute rule was flagged")
+        expect(
+            token_value not in summarize(report),
+            "token VALUE leaked into stdout summary",
+        )
+        expect(
+            default_out(Path("/x/memory-bank"))
+            == Path("/x/state/routines/config-review.toon"),
+            "default artifact is not in the landing zone beside the repo",
+        )
+        expect(
+            not any(f["path"] == "queue/canonical.md" for f in report["findings"]),
+            "`-m pytest` or `import pytest` was flagged as a bare interpreter",
+        )
+        expect(
+            not any(f["path"].startswith("queue/done/") for f in report["findings"]),
+            "an archived done/ file was audited",
+        )
+        expect(
+            not any(f["path"] == "conf.json" for f in report["findings"]),
+            "a long file path was flagged as a base64 secret",
+        )
+        expect(
+            not any("someone/dev" in f["detail"] for f in report["findings"]),
+            "the other machine's double-slash absolute rule was flagged",
+        )
 
         if failures:
             print("SELF-TEST FAILED:")
             for f in failures:
                 print("  - %s" % f)
             return 1
-        print("self-test PASS: 5 checks, %d planted findings, "
-              "token value never surfaced" % len(report["findings"]))
+        print(
+            "self-test PASS: 5 checks, %d planted findings, "
+            "token value never surfaced" % len(report["findings"])
+        )
         return 0
     finally:
         shutil.rmtree(fixture, ignore_errors=True)
@@ -480,15 +591,21 @@ def self_test():
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--root", help="repository root (default: this repo)")
-    ap.add_argument("--out", help="artifact path (default: <root>/../state/"
-                                  "routines/config-review.toon)")
-    ap.add_argument("--self-test", action="store_true",
-                    help="run the throwaway-fixture self-test and exit")
+    ap.add_argument(
+        "--out",
+        help="artifact path (default: <root>/../state/routines/config-review.toon)",
+    )
+    ap.add_argument(
+        "--self-test",
+        action="store_true",
+        help="run the throwaway-fixture self-test and exit",
+    )
     args = ap.parse_args(argv)
     if args.self_test:
         return self_test()
-    root = Path(args.root).resolve() if args.root \
-        else Path(__file__).resolve().parents[1]
+    root = (
+        Path(args.root).resolve() if args.root else Path(__file__).resolve().parents[1]
+    )
     report = run_audit(root)
     out = Path(args.out) if args.out else default_out(root)
     out.parent.mkdir(parents=True, exist_ok=True)

@@ -12,6 +12,7 @@ The target repo's working tree is never modified; the only side effect is a
 temp worktree under the system temp dir, deleted on exit. This tool never
 drops, pops or applies a stash; it prints the drop commands for a human.
 """
+
 import argparse
 import os
 import shutil
@@ -26,7 +27,7 @@ VERDICT_EMPTY = "EMPTY"
 
 
 def _run(args, input_bytes=None, cwd=None):
-    return subprocess.run(
+    return subprocess.run(  # noqa: UP022
         args,
         input=input_bytes,
         stdout=subprocess.PIPE,
@@ -102,13 +103,20 @@ def triage(repo):
         try:
             files = files_touched(repo, ref)
         except RuntimeError as exc:
-            results.append({
-                "ref": ref, "desc": desc, "files": [],
-                "verdict": VERDICT_DIVERGED, "note": "(could not inspect: %s)" % exc,
-            })
+            results.append(
+                {
+                    "ref": ref,
+                    "desc": desc,
+                    "files": [],
+                    "verdict": VERDICT_DIVERGED,
+                    "note": "(could not inspect: %s)" % exc,
+                }
+            )
             continue
         if not files:
-            results.append({"ref": ref, "desc": desc, "files": [], "verdict": VERDICT_EMPTY})
+            results.append(
+                {"ref": ref, "desc": desc, "files": [], "verdict": VERDICT_EMPTY}
+            )
             continue
         verdict = VERDICT_LANDED if lands_in_head(repo, ref) else VERDICT_DIVERGED
         results.append({"ref": ref, "desc": desc, "files": files, "verdict": verdict})
@@ -123,7 +131,10 @@ def report(results):
         files = ", ".join(e["files"]) if e["files"] else "(none)"
         print("%s: %s" % (e["ref"], e["desc"]))
         print("  files:   %s" % files)
-        print("  verdict: %s%s" % (e["verdict"], (" " + e["note"]) if e.get("note") else ""))
+        print(
+            "  verdict: %s%s"
+            % (e["verdict"], (" " + e["note"]) if e.get("note") else "")
+        )
         print()
     droppable = [e for e in results if e["verdict"] == VERDICT_LANDED]
     if droppable:
@@ -175,8 +186,14 @@ def self_test():
         git(repo, ["add", "g.txt"])
         git(repo, ["stash", "push", "-m", "diverged-change"])
 
-        stashed = git(repo, ["commit-tree", "HEAD^{tree}", "-p", "HEAD"]).decode().strip()
-        empty_sha = git(repo, ["commit-tree", "HEAD^{tree}", "-p", "HEAD", "-p", stashed]).decode().strip()
+        stashed = (
+            git(repo, ["commit-tree", "HEAD^{tree}", "-p", "HEAD"]).decode().strip()
+        )
+        empty_sha = (
+            git(repo, ["commit-tree", "HEAD^{tree}", "-p", "HEAD", "-p", stashed])
+            .decode()
+            .strip()
+        )
         git(repo, ["stash", "store", "-m", "empty-stash", empty_sha])
 
         list_before = git(repo, ["stash", "list"]).decode()
@@ -188,24 +205,41 @@ def self_test():
                     return e["verdict"]
             return None
 
-        check("three stashes built in the throwaway repo", len(results) == 3, str(len(results)))
-        check("committed-then-restashed change reads ALREADY LANDED",
-              verdict_for("landed-later") == VERDICT_LANDED, str(verdict_for("landed-later")))
-        check("never-committed change reads DIVERGED",
-              verdict_for("diverged-change") == VERDICT_DIVERGED, str(verdict_for("diverged-change")))
-        check("content-free stash reads EMPTY",
-              verdict_for("empty-stash") == VERDICT_EMPTY, str(verdict_for("empty-stash")))
+        check(
+            "three stashes built in the throwaway repo",
+            len(results) == 3,
+            str(len(results)),
+        )
+        check(
+            "committed-then-restashed change reads ALREADY LANDED",
+            verdict_for("landed-later") == VERDICT_LANDED,
+            str(verdict_for("landed-later")),
+        )
+        check(
+            "never-committed change reads DIVERGED",
+            verdict_for("diverged-change") == VERDICT_DIVERGED,
+            str(verdict_for("diverged-change")),
+        )
+        check(
+            "content-free stash reads EMPTY",
+            verdict_for("empty-stash") == VERDICT_EMPTY,
+            str(verdict_for("empty-stash")),
+        )
 
         list_after = git(repo, ["stash", "list"]).decode()
         check("git stash list unchanged by analysis", list_after == list_before)
-        check("no throwaway worktrees left registered",
-              len(git(repo, ["worktree", "list"]).decode().splitlines()) == 1)
+        check(
+            "no throwaway worktrees left registered",
+            len(git(repo, ["worktree", "list"]).decode().splitlines()) == 1,
+        )
     finally:
         _rmtree_force(scratch_root)
 
     if failures:
-        print("\nSELF-TEST FAILED: %d checks ran, %d failure(s): %s"
-              % (checks_run, len(failures), "; ".join(failures)))
+        print(
+            "\nSELF-TEST FAILED: %d checks ran, %d failure(s): %s"
+            % (checks_run, len(failures), "; ".join(failures))
+        )
         return 1
     print("\nSELF-TEST PASSED: %d checks passed" % checks_run)
     return 0
@@ -216,10 +250,16 @@ def main(argv=None):
         prog="stash-triage",
         description="Report what every git stash holds and whether it already sits in HEAD.",
     )
-    parser.add_argument("--repo", default=os.getcwd(),
-                        help="target repository (default: current directory)")
-    parser.add_argument("--self-test", action="store_true",
-                        help="verify verdicts and the no-mutation guarantee on its own throwaway repo")
+    parser.add_argument(
+        "--repo",
+        default=os.getcwd(),
+        help="target repository (default: current directory)",
+    )
+    parser.add_argument(
+        "--self-test",
+        action="store_true",
+        help="verify verdicts and the no-mutation guarantee on its own throwaway repo",
+    )
     args = parser.parse_args(argv)
     if args.self_test:
         return self_test()

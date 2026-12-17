@@ -52,8 +52,12 @@ def tracked_sizes(root: Path) -> dict[str, int]:
     """
     res = subprocess.run(
         ["git", "-C", str(root), "ls-files", "-s"],
-        capture_output=True, text=True, encoding="utf-8", errors="replace",
-        timeout=120)
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=120,
+    )
     if res.returncode != 0:
         return {}
     blobs: list[tuple[str, str]] = []
@@ -68,11 +72,16 @@ def tracked_sizes(root: Path) -> dict[str, int]:
     batch = "\n".join(sha for sha, _ in blobs) + "\n"
     res = subprocess.run(
         ["git", "-C", str(root), "cat-file", "--batch-check"],
-        input=batch, capture_output=True, text=True, encoding="utf-8",
-        errors="replace", timeout=120)
+        input=batch,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=120,
+    )
     sizes: dict[str, int] = {}
     lines = res.stdout.splitlines()
-    for (sha, path), line in zip(blobs, lines):
+    for (sha, path), line in zip(blobs, lines):  # noqa: B007, B905
         parts = line.split()
         # `<sha> blob <size>`; anything else means git could not size it, and
         # that is recorded as unknown rather than as zero.
@@ -130,25 +139,34 @@ def report(root: Path, depth: int, under: str, top: int) -> int:
     disk = disk_sizes(root)
     tracked = tracked_sizes(root)
     if not tracked:
-        print("repo-weight: git could not list tracked files, so TRACKED is "
-              "UNKNOWN rather than zero", file=sys.stderr)
+        print(
+            "repo-weight: git could not list tracked files, so TRACKED is "
+            "UNKNOWN rather than zero",
+            file=sys.stderr,
+        )
 
     by_disk = group(disk, depth, under)
     by_tracked = group(tracked, depth, under)
-    keys = sorted(set(by_disk) | set(by_tracked),
-                  key=lambda k: -max(by_disk.get(k, 0), by_tracked.get(k, 0)))
+    keys = sorted(
+        set(by_disk) | set(by_tracked),
+        key=lambda k: -max(by_disk.get(k, 0), by_tracked.get(k, 0)),
+    )
 
     print("%-42s %9s %9s %s" % ("path", "ON DISK", "TRACKED", "gap"))
     for key in keys:
         d, t = by_disk.get(key, 0), by_tracked.get(key, 0)
         gap = "" if d == t else "%s untracked or ignored" % human(d - t)
         print("%-42s %9s %9s %s" % (key[:42], human(d), human(t), gap))
-    print("%-42s %9s %9s" % ("TOTAL", human(sum(disk.values())),
-                             human(sum(tracked.values()))))
+    print(
+        "%-42s %9s %9s"
+        % ("TOTAL", human(sum(disk.values())), human(sum(tracked.values())))
+    )
 
     if top:
-        print("\nbiggest %d TRACKED file(s), because one 82KB file can be the "
-              "whole problem:" % top)
+        print(
+            "\nbiggest %d TRACKED file(s), because one 82KB file can be the "
+            "whole problem:" % top
+        )
         for rel, size in sorted(tracked.items(), key=lambda kv: -kv[1])[:top]:
             if under and not rel.startswith(under.strip("/") + "/"):
                 continue
@@ -174,8 +192,7 @@ def source_lines(root: Path, tracked: dict[str, int]) -> dict[str, int]:
             continue
         p = root / rel
         try:
-            out[rel] = p.read_text(encoding="utf-8",
-                                   errors="replace").count("\n") + 1
+            out[rel] = p.read_text(encoding="utf-8", errors="replace").count("\n") + 1
         except OSError:
             continue
     return out
@@ -184,8 +201,9 @@ def source_lines(root: Path, tracked: dict[str, int]) -> dict[str, int]:
 def oversize(root: Path, limit: int = OVERSIZE_LINES) -> list[tuple[str, int]]:
     """Tracked source files over the split threshold, biggest first."""
     counts = source_lines(root, tracked_sizes(root))
-    return sorted(((rel, n) for rel, n in counts.items() if n > limit),
-                  key=lambda kv: -kv[1])
+    return sorted(
+        ((rel, n) for rel, n in counts.items() if n > limit), key=lambda kv: -kv[1]
+    )
 
 
 def report_oversize(root: Path, limit: int) -> int:
@@ -200,10 +218,12 @@ def report_oversize(root: Path, limit: int) -> int:
     for rel, n in rows:
         print(f"{n:>7}  {rel}")
     share = (big * 100 // total) if total else 0
-    print(f"\n{len(rows)} file(s) over {limit} lines, holding {big} of "
-          f"{total} source lines ({share}%). Each one is a SPLIT: one module "
-          f"per job, its own --self-test, imported back under the original "
-          f"names so no call site changes.")
+    print(
+        f"\n{len(rows)} file(s) over {limit} lines, holding {big} of "
+        f"{total} source lines ({share}%). Each one is a SPLIT: one module "
+        f"per job, its own --self-test, imported back under the original "
+        f"names so no call site changes."
+    )
     return 1
 
 
@@ -212,10 +232,15 @@ def main(argv=None) -> int:
     ap.add_argument("--depth", type=int, default=1)
     ap.add_argument("--under", default="")
     ap.add_argument("--top", type=int, default=0)
-    ap.add_argument("--over", nargs="?", type=int, const=OVERSIZE_LINES,
-                    help="list tracked source files over N lines "
-                         f"(default {OVERSIZE_LINES}), which are the split "
-                         f"candidates")
+    ap.add_argument(
+        "--over",
+        nargs="?",
+        type=int,
+        const=OVERSIZE_LINES,
+        help="list tracked source files over N lines "
+        f"(default {OVERSIZE_LINES}), which are the split "
+        f"candidates",
+    )
     ap.add_argument("--root", default=str(REPO))
     ap.add_argument("--self-test", action="store_true")
     a = ap.parse_args(argv)
@@ -238,26 +263,31 @@ def self_test() -> int:
         if not cond:
             fails.append(label)
 
-    sizes = {"tools/a.py": 100, "tools/sub/b.py": 50, "docs/c.md": 10,
-             "README.md": 5}
+    sizes = {"tools/a.py": 100, "tools/sub/b.py": 50, "docs/c.md": 10, "README.md": 5}
 
     g1 = group(sizes, 1)
-    want("depth 1 rolls a whole directory into one number",
-         g1 == {"tools": 150, "docs": 10, "README.md": 5})
+    want(
+        "depth 1 rolls a whole directory into one number",
+        g1 == {"tools": 150, "docs": 10, "README.md": 5},
+    )
     # A TOP-LEVEL FILE IS NOT HIDDEN IN A DIRECTORY BUCKET. Red-proven by
     # keying on parts[:depth] unconditionally: README.md then becomes its own
     # bucket named "README.md" anyway at depth 1, but at depth 2 it would be
     # swallowed, and a big loose file at the root is exactly the litter class
     # litter-check now watches for.
     g2 = group(sizes, 2)
-    want("depth 2 drills in and still reports a shallow file by name",
-         g2 == {"tools/a.py": 100, "tools/sub": 50, "docs/c.md": 10,
-                "README.md": 5})
-    want("--under restricts to one subtree",
-         group(sizes, 2, under="tools") == {"tools/a.py": 100,
-                                            "tools/sub": 50})
-    want("--under with a trailing slash behaves the same",
-         group(sizes, 2, under="tools/") == group(sizes, 2, under="tools"))
+    want(
+        "depth 2 drills in and still reports a shallow file by name",
+        g2 == {"tools/a.py": 100, "tools/sub": 50, "docs/c.md": 10, "README.md": 5},
+    )
+    want(
+        "--under restricts to one subtree",
+        group(sizes, 2, under="tools") == {"tools/a.py": 100, "tools/sub": 50},
+    )
+    want(
+        "--under with a trailing slash behaves the same",
+        group(sizes, 2, under="tools/") == group(sizes, 2, under="tools"),
+    )
     want("an empty size map produces no buckets", group({}, 1) == {})
 
     want("bytes render as bytes", human(512) == "512B")
@@ -268,8 +298,10 @@ def self_test() -> int:
     # sources, so a directory that is all ignored build output shows a gap.
     disk = {"tools/a.py": 100, "tools/__pycache__/a.pyc": 900}
     trk = {"tools/a.py": 100}
-    want("an ignored cache shows up as a gap, never as repo weight",
-         group(disk, 1)["tools"] == 1000 and group(trk, 1)["tools"] == 100)
+    want(
+        "an ignored cache shows up as a gap, never as repo weight",
+        group(disk, 1)["tools"] == 1000 and group(trk, 1)["tools"] == 100,
+    )
 
     # A temporary git index makes this check work in a clone or a staging
     # directory that is not itself a repository.
@@ -279,15 +311,21 @@ def self_test() -> int:
         tracked_file = root / "tools" / "tracked.py"
         tracked_file.write_text("print('tracked')\n", encoding="utf-8")
         (root / "ignored.bin").write_bytes(b"ignored build output")
-        subprocess.run(["git", "-C", str(root), "init", "--quiet"],
-                       check=True, capture_output=True)
-        subprocess.run(["git", "-C", str(root), "add", "tools/tracked.py"],
-                       check=True, capture_output=True)
+        subprocess.run(
+            ["git", "-C", str(root), "init", "--quiet"], check=True, capture_output=True
+        )
+        subprocess.run(
+            ["git", "-C", str(root), "add", "tools/tracked.py"],
+            check=True,
+            capture_output=True,
+        )
         fixture_disk = sum(disk_sizes(root).values())
         fixture_tracked = sum(tracked_sizes(root).values())
         want("git reports the staged file's blob size", fixture_tracked > 0)
-        want("tracked size is no larger than on-disk size",
-             fixture_tracked <= fixture_disk)
+        want(
+            "tracked size is no larger than on-disk size",
+            fixture_tracked <= fixture_disk,
+        )
 
     if fails:
         print(f"\nrepo-weight self-test: {len(fails)} of {checks} FAILED")

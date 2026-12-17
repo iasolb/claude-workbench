@@ -79,9 +79,11 @@ REPO = Path(__file__).resolve().parent.parent
 TOOLS = Path(__file__).resolve().parent
 # Override SETTINGS_LOCAL to inspect a settings file outside the default
 # ~/.claude/settings.local.json location.
-SETTINGS_LOCAL = (Path(os.environ["SETTINGS_LOCAL"])
-                  if os.environ.get("SETTINGS_LOCAL")
-                  else Path.home() / ".claude" / "settings.local.json")
+SETTINGS_LOCAL = (
+    Path(os.environ["SETTINGS_LOCAL"])
+    if os.environ.get("SETTINGS_LOCAL")
+    else Path.home() / ".claude" / "settings.local.json"
+)
 MACHINE_BRANCHES = ("windows", "mac")
 
 DEFAULT_TOOL_TIMEOUT = 300
@@ -108,61 +110,130 @@ _REGEX_RE = re.compile(r"\bre\.(search|match|findall|finditer)\(")
 _ROOT_LITERAL_RE = re.compile(r"Documents[\\/]ai[\\/]memory-bank")
 _ROOT_DERIVE_RE = re.compile(
     r"parent\.parent(?!\.parent)|parents\[1\]|"
-    r"dirname\(os\.path\.dirname\(os\.path\.abspath\(__file__\)\)")
+    r"dirname\(os\.path\.dirname\(os\.path\.abspath\(__file__\)\)"
+)
 _ROOT_CONST_NAME_RE = re.compile(
     r"^(REPO|ROOT|PROD_REPO|DEFAULT_REPO|MEMORY_BANK|LANE_ROOT|PRIVATE_REPO|"
-    r"BANK_LOCAL|BANK_REMOTE)$")
+    r"BANK_LOCAL|BANK_REMOTE)$"
+)
 _IMPORT_RESOLVER_RE = re.compile(
     r"^\s*(?:from\s+(?:machinelib|workbench)\s+import|"
-    r"import\s+(?:machinelib|workbench))\b", re.M)
+    r"import\s+(?:machinelib|workbench))\b",
+    re.M,
+)
 _SUPERSEDED_LINE_RE = re.compile(r"\b(Superseded|kept for provenance)\b")
 
 GRADE_BANDS = (("A", 0.05), ("A-", 0.15), ("B", 0.35), ("C", 0.60))
 
-GROUP1_IDS = ("always_loaded_bytes", "passing_assertions", "assertions_per_kb",
-              "markdown_files", "superseded_blocks", "scraping_tools",
-              "repo_root_redefined")
-GROUP2_IDS = ("permission_prompts", "manual_interventions", "driver_failures",
-              "re_cut_orders")
+GROUP1_IDS = (
+    "always_loaded_bytes",
+    "passing_assertions",
+    "assertions_per_kb",
+    "markdown_files",
+    "superseded_blocks",
+    "scraping_tools",
+    "repo_root_redefined",
+)
+GROUP2_IDS = (
+    "permission_prompts",
+    "manual_interventions",
+    "driver_failures",
+    "re_cut_orders",
+)
 
 # Each metric carries a DIRECTION, a TARGET and a stated reason so the grade is
 # inspectable rather than a feeling. target None means the first successful
 # measurement becomes the floor: the metric cannot regress without being
 # flagged, and that is the whole bar for a count with no external standard.
 METRICS = [
-    dict(id="always_loaded_bytes", name="always-loaded bytes",
-         direction="lower", target=70000, fmt="int",
-         why="order 54's stated target: under 70,000 bytes of always-loaded context"),
-    dict(id="passing_assertions", name="passing self-test assertions",
-         direction="higher", target=None, fmt="int",
-         why="first measurement becomes the floor; blind tools are never counted as zero"),
-    dict(id="assertions_per_kb", name="assertions per KB of always-loaded context",
-         direction="higher", target=None, fmt="float2",
-         why="docs/kpis.md headline; first measurement is the floor"),
-    dict(id="markdown_files", name="markdown files (against Python files)",
-         direction="lower", target=692, fmt="int",
-         why="first measurement, 692, is the stability bar; growth is bloat"),
-    dict(id="superseded_blocks", name="superseded blocks",
-         direction="lower", target=0, fmt="int",
-         why="order 54 moves every superseded block to provenance; none should remain"),
-    dict(id="scraping_tools", name="tools that run a subprocess and regex its output",
-         direction="lower", target=22, fmt="int",
-         why="pre-consolidation level measured 2026-09-04; each scrape is a known fault"),
-    dict(id="repo_root_redefined", name="tools that redefine the repo root instead of importing it",
-         direction="lower", target=26, fmt="int",
-         why="the 2026-09-04 count; machinelib is the one home"),
-    dict(id="permission_prompts", name="permission prompts the owner answered (allow-list length)",
-         direction="lower", target=120, fmt="int",
-         why="~99 healthy on record; 313 measured 2026-09-04 is bloat"),
-    dict(id="manual_interventions", name="manual interventions (commits outside order deliverables)",
-         direction="lower", target=0, fmt="int",
-         why="any hand-fix is the flag the framework must surface"),
-    dict(id="driver_failures", name="driver failures by cause (unclassified rate, percent)",
-         direction="lower", target=10, fmt="pct1",
-         why="a rising unclassified rate means the diagnostic is losing track"),
-    dict(id="re_cut_orders", name="orders spent per landed capability (re-cut write targets)",
-         direction="lower", target=0, fmt="int",
-         why="re-cut work is the expensive failure; one order per capability is the bar"),
+    dict(
+        id="always_loaded_bytes",
+        name="always-loaded bytes",
+        direction="lower",
+        target=70000,
+        fmt="int",
+        why="order 54's stated target: under 70,000 bytes of always-loaded context",
+    ),
+    dict(
+        id="passing_assertions",
+        name="passing self-test assertions",
+        direction="higher",
+        target=None,
+        fmt="int",
+        why="first measurement becomes the floor; blind tools are never counted as zero",
+    ),
+    dict(
+        id="assertions_per_kb",
+        name="assertions per KB of always-loaded context",
+        direction="higher",
+        target=None,
+        fmt="float2",
+        why="docs/kpis.md headline; first measurement is the floor",
+    ),
+    dict(
+        id="markdown_files",
+        name="markdown files (against Python files)",
+        direction="lower",
+        target=692,
+        fmt="int",
+        why="first measurement, 692, is the stability bar; growth is bloat",
+    ),
+    dict(
+        id="superseded_blocks",
+        name="superseded blocks",
+        direction="lower",
+        target=0,
+        fmt="int",
+        why="order 54 moves every superseded block to provenance; none should remain",
+    ),
+    dict(
+        id="scraping_tools",
+        name="tools that run a subprocess and regex its output",
+        direction="lower",
+        target=22,
+        fmt="int",
+        why="pre-consolidation level measured 2026-09-04; each scrape is a known fault",
+    ),
+    dict(
+        id="repo_root_redefined",
+        name="tools that redefine the repo root instead of importing it",
+        direction="lower",
+        target=26,
+        fmt="int",
+        why="the 2026-09-04 count; machinelib is the one home",
+    ),
+    dict(
+        id="permission_prompts",
+        name="permission prompts the owner answered (allow-list length)",
+        direction="lower",
+        target=120,
+        fmt="int",
+        why="~99 healthy on record; 313 measured 2026-09-04 is bloat",
+    ),
+    dict(
+        id="manual_interventions",
+        name="manual interventions (commits outside order deliverables)",
+        direction="lower",
+        target=0,
+        fmt="int",
+        why="any hand-fix is the flag the framework must surface",
+    ),
+    dict(
+        id="driver_failures",
+        name="driver failures by cause (unclassified rate, percent)",
+        direction="lower",
+        target=10,
+        fmt="pct1",
+        why="a rising unclassified rate means the diagnostic is losing track",
+    ),
+    dict(
+        id="re_cut_orders",
+        name="orders spent per landed capability (re-cut write targets)",
+        direction="lower",
+        target=0,
+        fmt="int",
+        why="re-cut work is the expensive failure; one order per capability is the bar",
+    ),
 ]
 SPEC_BY_ID = {m["id"]: m for m in METRICS}
 
@@ -170,8 +241,7 @@ SPEC_BY_ID = {m["id"]: m for m in METRICS}
 def _load_kpi():
     """Import tools/kpi.py by path: always_loaded_bytes and kpi1_numerator are
     its facts, never re-derived here (memory-integrity rule 3)."""
-    spec = importlib.util.spec_from_file_location(
-        "health_kpi", TOOLS / "kpi.py")
+    spec = importlib.util.spec_from_file_location("health_kpi", TOOLS / "kpi.py")
     mod = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
     spec.loader.exec_module(mod)
@@ -182,19 +252,24 @@ def _load_kpi():
 # Measurement helpers
 # ---------------------------------------------------------------------------
 
+
 def _tracked(root: Path) -> list[str]:
     """Tracked files as relative POSIX paths, git ls-files with a walk fallback."""
     try:
-        out = subprocess.run(["git", "-C", str(root), "ls-files", "-z"],
-                             capture_output=True, timeout=30)
+        out = subprocess.run(
+            ["git", "-C", str(root), "ls-files", "-z"], capture_output=True, timeout=30
+        )
         if out.returncode == 0:
             return [n for n in out.stdout.decode("utf-8", "replace").split("\0") if n]
     except Exception:
         pass
     names = []
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = [d for d in dirnames
-                       if d not in (".git", "node_modules", ".venv", "__pycache__")]
+        dirnames[:] = [
+            d
+            for d in dirnames
+            if d not in (".git", "node_modules", ".venv", "__pycache__")
+        ]
         for fn in filenames:
             full = Path(dirpath) / fn
             names.append(full.resolve().relative_to(Path(root).resolve()).as_posix())
@@ -218,9 +293,14 @@ def measure_passing_assertions(kpi_mod, tool_paths, timeout) -> tuple:
     if not tool_paths:
         return None, "no tools to measure"
     total, _counted, blind, failed, timed_out, _refused = kpi_mod.kpi1_numerator(
-        tool_paths, timeout)
+        tool_paths, timeout
+    )
     notes = "%d counted; %d blind; %d failed; %d timed out" % (
-        total, len(blind), len(failed), len(timed_out))
+        total,
+        len(blind),
+        len(failed),
+        len(timed_out),
+    )
     return total, notes
 
 
@@ -236,8 +316,9 @@ def measure_assertions_per_kb(assertions, loaded_bytes) -> tuple:
 def _count_files(root: Path) -> tuple:
     md, py = [], []
     try:
-        out = subprocess.run(["git", "-C", str(root), "ls-files", "-z"],
-                             capture_output=True, timeout=30)
+        out = subprocess.run(
+            ["git", "-C", str(root), "ls-files", "-z"], capture_output=True, timeout=30
+        )
         if out.returncode == 0:
             for n in out.stdout.decode("utf-8", "replace").split("\0"):
                 low = n.lower()
@@ -248,9 +329,10 @@ def _count_files(root: Path) -> tuple:
             return md, py
     except Exception:
         pass
-    for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = [d for d in dirnames
-                       if d not in ("node_modules", ".venv", "__pycache__")]
+    for dirpath, dirnames, filenames in os.walk(root):  # noqa: B007
+        dirnames[:] = [
+            d for d in dirnames if d not in ("node_modules", ".venv", "__pycache__")
+        ]
         for fn in filenames:
             if fn.lower().endswith(".md"):
                 md.append(fn)
@@ -278,16 +360,19 @@ def measure_superseded(root: Path) -> tuple:
             text = path.read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
-        count += sum(1 for line in text.splitlines()
-                     if _SUPERSEDED_LINE_RE.search(line))
+        count += sum(
+            1 for line in text.splitlines() if _SUPERSEDED_LINE_RE.search(line)
+        )
     return count, "%d superseded/provenance marker line(s) in markdown" % count
 
 
 def _scrapes_stdout(text: str) -> bool:
     """A file that runs a subprocess AND reads its output AND regexes it."""
-    return bool(_SUBPROCESS_RE.search(text)
-                and _STDOUT_RE.search(text)
-                and _REGEX_RE.search(text))
+    return bool(
+        _SUBPROCESS_RE.search(text)
+        and _STDOUT_RE.search(text)
+        and _REGEX_RE.search(text)
+    )
 
 
 def measure_scraping(tools_dir: Path) -> tuple:
@@ -368,20 +453,35 @@ def measure_manual_interventions(root: Path, branches, since) -> tuple:
     existing = []
     for branch in branches:
         probe = subprocess.run(
-            ["git", "-C", str(root), "rev-parse", "--verify", "--quiet",
-             "refs/heads/%s" % branch],
-            capture_output=True, text=True, timeout=15)
+            [
+                "git",
+                "-C",
+                str(root),
+                "rev-parse",
+                "--verify",
+                "--quiet",
+                "refs/heads/%s" % branch,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
         if probe.returncode == 0:
             existing.append(branch)
     if not existing:
-        return None, "no machine branch (%s) exists in %s" % (
-            ", ".join(branches), root)
+        return None, "no machine branch (%s) exists in %s" % (", ".join(branches), root)
     cmd = ["git", "-C", str(root), "log", "--format=%s"] + existing
     if since:
         cmd += ["--since=%sT00:00:00" % since]
     try:
-        out = subprocess.run(cmd, capture_output=True, text=True,
-                             encoding="utf-8", errors="replace", timeout=30)
+        out = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+        )
     except Exception as exc:
         return None, "git log failed: %s" % exc
     if out.returncode != 0:
@@ -412,14 +512,20 @@ def measure_driver_failures(csv_path: Path, since) -> tuple:
     if since:
         rows = [r for r in rows if (r.get("ts") or "")[:10] >= since]
     total = len(rows)
-    perm = sum(1 for r in rows
-               if (r.get("kind") or "").strip().lower() == "permission_denied")
-    guard = sum(1 for r in rows
-                if (r.get("kind") or "").strip().lower() == "guard_block")
+    perm = sum(
+        1 for r in rows if (r.get("kind") or "").strip().lower() == "permission_denied"
+    )
+    guard = sum(
+        1 for r in rows if (r.get("kind") or "").strip().lower() == "guard_block"
+    )
     unclass = total - perm - guard
     rate = round(100.0 * unclass / total, 1) if total else 0.0
     notes = "%d rows: %d permission_denied, %d guard_block, %d unclassified" % (
-        total, perm, guard, unclass)
+        total,
+        perm,
+        guard,
+        unclass,
+    )
     return rate, notes
 
 
@@ -448,13 +554,16 @@ def measure_re_cut_orders(root: Path) -> tuple:
     if root.resolve() == REPO.resolve():
         try:
             for job_id, writes in memdb._query("SELECT id, writes FROM jobs"):
-                for target in (writes or []):
+                for target in writes or []:
                     claims[str(target)].append(str(job_id))
-        except Exception:                                   # noqa: BLE001
+        except Exception:  # noqa: BLE001
             claims.clear()
         if claims:
             recut = {t: ids for t, ids in claims.items() if len(ids) > 1}
-            notes = "%d of %d targets claimed by 2+ orders (store)" % (len(recut), len(claims))
+            notes = "%d of %d targets claimed by 2+ orders (store)" % (
+                len(recut),
+                len(claims),
+            )
             if recut:
                 notes += ": " + "; ".join(sorted(recut))
             return len(recut), notes
@@ -478,6 +587,7 @@ def measure_re_cut_orders(root: Path) -> tuple:
 # ---------------------------------------------------------------------------
 # Grading
 # ---------------------------------------------------------------------------
+
 
 def grade(direction: str, target, value):
     """The letter grade: a stated function of distance from target. Better
@@ -544,39 +654,59 @@ def action_for(spec, r, reg, prev):
     """The specific next action for a metric below A- or regressed. the owner decides."""
     v = r["value"]
     if spec["id"] == "always_loaded_bytes":
-        return ("order 54 is the fix: move the rule evidence out of the "
-                "always-loaded files to get under 70,000 bytes.")
+        return (
+            "order 54 is the fix: move the rule evidence out of the "
+            "always-loaded files to get under 70,000 bytes."
+        )
     if spec["id"] == "passing_assertions":
         return "run tools/kpi.py: the passing-assertion numerator stopped or shrank."
     if spec["id"] == "assertions_per_kb":
-        return ("the headline KPI (docs/kpis.md) fell: cut always-loaded "
-                "context or add guaranteed behaviour.")
+        return (
+            "the headline KPI (docs/kpis.md) fell: cut always-loaded "
+            "context or add guaranteed behaviour."
+        )
     if spec["id"] == "markdown_files":
         if reg:
-            return ("markdown grew by %d file(s); fold the newest into "
-                    "existing homes." % _delta(spec, v, prev))
-        return "markdown files are at %d; a consolidation order lowers the surface." % int(round(v))
+            return (
+                "markdown grew by %d file(s); fold the newest into "
+                "existing homes." % _delta(spec, v, prev)
+            )
+        return (
+            "markdown files are at %d; a consolidation order lowers the surface."
+            % int(round(v))
+        )
     if spec["id"] == "superseded_blocks":
         return "order 54 moves every superseded block to docs/rule-evidence.md; none should remain."
     if spec["id"] == "scraping_tools":
         return "run tools/check-tool-contracts.py --list and consolidate the NEW scrape sites."
     if spec["id"] == "repo_root_redefined":
-        return ("cut an order to make the %d tool(s) import machinelib instead "
-                "of deriving the root." % int(round(v)))
+        return (
+            "cut an order to make the %d tool(s) import machinelib instead "
+            "of deriving the root." % int(round(v))
+        )
     if spec["id"] == "permission_prompts":
         if prev:
-            return ("the allow list grew by %d entry(-ies) since %s; one "
-                    "missing line (Bash(ssh aibench:*)) caused about fifty "
-                    "prompts on 2026-09-04." % (_delta(spec, v, prev), prev[1]))
+            return (
+                "the allow list grew by %d entry(-ies) since %s; one "
+                "missing line (Bash(ssh aibench:*)) caused about fifty "
+                "prompts on 2026-09-04." % (_delta(spec, v, prev), prev[1])
+            )
         return "the allow list has %d entries; cut the bloat." % int(round(v))
     if spec["id"] == "manual_interventions":
-        return ("cut an order that absorbs the %d hand-fix(es); the subjects "
-                "are in the notes." % int(round(v)))
+        return (
+            "cut an order that absorbs the %d hand-fix(es); the subjects "
+            "are in the notes." % int(round(v))
+        )
     if spec["id"] == "driver_failures":
-        return "unclassified rate is %.1f%%: run tools/classify-refusals.py to sort the cause." % (v or 0)
+        return (
+            "unclassified rate is %.1f%%: run tools/classify-refusals.py to sort the cause."
+            % (v or 0)
+        )
     if spec["id"] == "re_cut_orders":
-        return ("cut ONE order per capability; %d write target(s) were claimed "
-                "by 2+ orders." % int(round(v)))
+        return (
+            "cut ONE order per capability; %d write target(s) were claimed "
+            "by 2+ orders." % int(round(v))
+        )
     return "grade is %s." % r["grade"]
 
 
@@ -584,11 +714,14 @@ def action_for(spec, r, reg, prev):
 # The card
 # ---------------------------------------------------------------------------
 
+
 def render_card(measured_on, results, previous, root) -> str:
     by_id = {r["id"]: r for r in results}
     lines = ["HEALTH GRADE CARD  %s  (measured root: %s)" % (measured_on, root), ""]
-    for group, ids in (("Group 1, the framework's shape", GROUP1_IDS),
-                       ("Group 2, the slack the owner cannot see", GROUP2_IDS)):
+    for group, ids in (
+        ("Group 1, the framework's shape", GROUP1_IDS),
+        ("Group 2, the slack the owner cannot see", GROUP2_IDS),
+    ):
         lines.append("== %s ==" % group)
         for sid in ids:
             spec = SPEC_BY_ID[sid]
@@ -596,8 +729,10 @@ def render_card(measured_on, results, previous, root) -> str:
             if r is None:
                 continue
             reg = regression_text(spec, r["value"], previous.get(sid))
-            lines.append("  %-52s %12s  %-10s %s" % (
-                spec["name"], fmt_value(r["value"], spec), r["grade"], reg))
+            lines.append(
+                "  %-52s %12s  %-10s %s"
+                % (spec["name"], fmt_value(r["value"], spec), r["grade"], reg)
+            )
             if r["notes"]:
                 lines.append("        %s" % r["notes"])
         lines.append("")
@@ -608,8 +743,9 @@ def render_card(measured_on, results, previous, root) -> str:
             continue
         reg = regression_text(spec, r["value"], previous.get(spec["id"]))
         if r["grade"] in ("B", "C", "F") or reg:
-            actions.append("  - %s" % action_for(
-                spec, r, reg, previous.get(spec["id"])))
+            actions.append(
+                "  - %s" % action_for(spec, r, reg, previous.get(spec["id"]))
+            )
     if actions:
         lines.append("NEXT ACTIONS (below A- or regressed; the owner decides):")
         lines.extend(actions)
@@ -622,14 +758,17 @@ def render_card(measured_on, results, previous, root) -> str:
 # The store
 # ---------------------------------------------------------------------------
 
+
 def _fetch_previous(measured_on):
     """dict metric -> (value, measured_on) for each metric's latest row before
     today, or None when the store cannot answer."""
     if memdb.pg8000 is None:
         return None
-    sql = ("SELECT DISTINCT ON (metric) metric, value, measured_on "
-           "FROM health WHERE measured_on < %s "
-           "ORDER BY metric, measured_on DESC")
+    sql = (
+        "SELECT DISTINCT ON (metric) metric, value, measured_on "
+        "FROM health WHERE measured_on < %s "
+        "ORDER BY metric, measured_on DESC"
+    )
     try:
         conn = memdb._connect()
     except (memdb.InterfaceError, OSError, memdb.CouldNotAsk):
@@ -668,15 +807,20 @@ def store_write_refusal(root: Path, env=os.environ, explicit_url: bool = False):
         return None
     owner = env.get(OWNER_VAR, "").strip()
     if not owner:
-        return ("%s is not set, so nothing says this store belongs to %s. Set it to that "
-                "path to write; until then the card prints and nothing is written." % (OWNER_VAR, root))
+        return (
+            "%s is not set, so nothing says this store belongs to %s. Set it to that "
+            "path to write; until then the card prints and nothing is written."
+            % (OWNER_VAR, root)
+        )
     try:
         same = Path(owner).resolve() == Path(root).resolve()
     except OSError:
         same = False
     if not same:
-        return ("%s names %s, but this run measures %s: writing would put another "
-                "checkout's numbers in that store." % (OWNER_VAR, owner, root))
+        return (
+            "%s names %s, but this run measures %s: writing would put another "
+            "checkout's numbers in that store." % (OWNER_VAR, owner, root)
+        )
     return None
 
 
@@ -694,14 +838,15 @@ def _write_rows(measured_on, results):
     try:
         conn.autocommit = True
         cur = conn.cursor()
-        sql = ("INSERT INTO health (measured_on, metric, value, grade, notes) "
-               "VALUES (%s, %s, %s, %s, %s) "
-               "ON CONFLICT (measured_on, metric) DO UPDATE SET "
-               "value = EXCLUDED.value, grade = EXCLUDED.grade, "
-               "notes = EXCLUDED.notes, updated_at = now()")
+        sql = (
+            "INSERT INTO health (measured_on, metric, value, grade, notes) "
+            "VALUES (%s, %s, %s, %s, %s) "
+            "ON CONFLICT (measured_on, metric) DO UPDATE SET "
+            "value = EXCLUDED.value, grade = EXCLUDED.grade, "
+            "notes = EXCLUDED.notes, updated_at = now()"
+        )
         for m in results:
-            cur.execute(sql, (measured_on, m["id"], m["value"],
-                              m["grade"], m["notes"]))
+            cur.execute(sql, (measured_on, m["id"], m["value"], m["grade"], m["notes"]))
     except (memdb.InterfaceError, OSError) as exc:
         return memdb.UNREACHABLE, "%s: %s" % (type(exc).__name__, exc)
     except memdb.DatabaseError as exc:
@@ -715,22 +860,31 @@ def _write_rows(measured_on, results):
 # Assembly
 # ---------------------------------------------------------------------------
 
+
 def _since_window(previous, measured_on):
     """The row window for windowed metrics: the last sample's date when one
     exists, else a fixed first-run window so a first card is not drowned."""
     if previous is not None:
         return previous[1]
-    return (date.fromisoformat(measured_on) - timedelta(days=FIRST_RUN_WINDOW_DAYS)).isoformat()
+    return (
+        date.fromisoformat(measured_on) - timedelta(days=FIRST_RUN_WINDOW_DAYS)
+    ).isoformat()
 
 
-def measure_all(root: Path, previous, tool_timeout, measured_on,
-                settings_local: Path = SETTINGS_LOCAL):
+def measure_all(
+    root: Path,
+    previous,
+    tool_timeout,
+    measured_on,
+    settings_local: Path = SETTINGS_LOCAL,
+):
     kpi_mod = _load_kpi()
     claude_md = Path.home() / ".claude" / "CLAUDE.md"
     search_dirs = [claude_md.parent, Path.home() / ".claude", PROD_REPO, REPO]
     loaded = measure_always_loaded(kpi_mod, claude_md, search_dirs)
     assertions = measure_passing_assertions(
-        kpi_mod, sorted((PROD_REPO / "tools").glob("*.py")), tool_timeout)
+        kpi_mod, sorted((PROD_REPO / "tools").glob("*.py")), tool_timeout
+    )
     per_kb = measure_assertions_per_kb(assertions[0], loaded[0])
     values = {
         "always_loaded_bytes": loaded,
@@ -741,35 +895,55 @@ def measure_all(root: Path, previous, tool_timeout, measured_on,
         "scraping_tools": measure_scraping(root / "tools"),
         "repo_root_redefined": measure_repo_root(root / "tools"),
         "permission_prompts": measure_permission_prompts(
-            settings_local, previous.get("permission_prompts")),
+            settings_local, previous.get("permission_prompts")
+        ),
         "manual_interventions": measure_manual_interventions(
-            root, MACHINE_BRANCHES,
-            _since_window(previous.get("manual_interventions"), measured_on)),
+            root,
+            MACHINE_BRANCHES,
+            _since_window(previous.get("manual_interventions"), measured_on),
+        ),
         "driver_failures": measure_driver_failures(
             root / "automation" / "driver-errors.csv",
-            _since_window(previous.get("driver_failures"), measured_on)),
+            _since_window(previous.get("driver_failures"), measured_on),
+        ),
         "re_cut_orders": measure_re_cut_orders(root),
     }
     results = []
     for spec in METRICS:
         value, notes = values[spec["id"]]
-        results.append(dict(id=spec["id"], name=spec["name"], value=value,
-                            notes=notes, grade=grade(spec["direction"],
-                                                     spec["target"], value)))
+        results.append(
+            dict(
+                id=spec["id"],
+                name=spec["name"],
+                value=value,
+                notes=notes,
+                grade=grade(spec["direction"], spec["target"], value),
+            )
+        )
     return results
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(
-        description="Score the framework's health daily and write the rows.")
+        description="Score the framework's health daily and write the rows."
+    )
     ap.add_argument("--self-test", action="store_true")
-    ap.add_argument("--root", default=str(PROD_REPO),
-                    help="repo to measure (default: the main checkout)")
+    ap.add_argument(
+        "--root",
+        default=str(PROD_REPO),
+        help="repo to measure (default: the main checkout)",
+    )
     ap.add_argument("--url", help="explicit store URL, loudly (throwaway proof only)")
-    ap.add_argument("--local", action="store_true",
-                    help="use the LOCAL ai-memory-db container, loudly")
-    ap.add_argument("--settings-local", default=str(SETTINGS_LOCAL),
-                    help="settings.local.json to measure (default: Mac driver)")
+    ap.add_argument(
+        "--local",
+        action="store_true",
+        help="use the LOCAL ai-memory-db container, loudly",
+    )
+    ap.add_argument(
+        "--settings-local",
+        default=str(SETTINGS_LOCAL),
+        help="settings.local.json to measure (default: Mac driver)",
+    )
     ap.add_argument("--tool-timeout", type=int, default=DEFAULT_TOOL_TIMEOUT)
     ap.add_argument("--measured-on", help="YYYY-MM-DD (default: today)")
     a = ap.parse_args(argv)
@@ -789,11 +963,13 @@ def main(argv=None) -> int:
     previous = _fetch_previous(measured_on)
     if previous is None:
         previous = {}
-        print("health: could not read previous rows from the store; the card "
-              "shows no deltas.", file=sys.stderr)
+        print(
+            "health: could not read previous rows from the store; the card "
+            "shows no deltas.",
+            file=sys.stderr,
+        )
 
-    results = measure_all(root, previous, a.tool_timeout, measured_on,
-                          settings_local)
+    results = measure_all(root, previous, a.tool_timeout, measured_on, settings_local)
     print(render_card(measured_on, results, previous, root))
 
     if guard is not None:
@@ -818,53 +994,58 @@ def main(argv=None) -> int:
 # ---------------------------------------------------------------------------
 
 SELFTEST_COUNTS = (
-    'import sys\n'
-    'def main():\n'
+    "import sys\n"
+    "def main():\n"
     '    if "--self-test" in sys.argv:\n'
     '        print("self-test: all 7 checks passed")\n'
-    '        return 0\n'
-    '    return 0\n'
+    "        return 0\n"
+    "    return 0\n"
     'if __name__ == "__main__":\n'
-    '    sys.exit(main())\n'
+    "    sys.exit(main())\n"
 )
 
 SELFTEST_NOCOUNT = (
-    'import sys\n'
-    'def main():\n'
+    "import sys\n"
+    "def main():\n"
     '    if "--self-test" in sys.argv:\n'
     '        print("self-test: looks fine")\n'
-    '        return 0\n'
-    '    return 0\n'
+    "        return 0\n"
+    "    return 0\n"
     'if __name__ == "__main__":\n'
-    '    sys.exit(main())\n'
+    "    sys.exit(main())\n"
 )
 
 SELFTEST_FAILS = (
-    'import sys\n'
-    'def main():\n'
+    "import sys\n"
+    "def main():\n"
     '    if "--self-test" in sys.argv:\n'
     '        print("self-test: 3/4 checks passed")\n'
-    '        return 1\n'
-    '    return 0\n'
+    "        return 1\n"
+    "    return 0\n"
     'if __name__ == "__main__":\n'
-    '    sys.exit(main())\n'
+    "    sys.exit(main())\n"
 )
 
 SELFTEST_HANGS = (
-    'import sys\n'
-    'import time\n'
-    'def main():\n'
-    '    time.sleep(60)\n'
-    '    return 0\n'
+    "import sys\n"
+    "import time\n"
+    "def main():\n"
+    "    time.sleep(60)\n"
+    "    return 0\n"
     'if __name__ == "__main__":\n'
-    '    sys.exit(main())\n'
+    "    sys.exit(main())\n"
 )
 
 
 def _git(root: Path, *args):
-    return subprocess.run(["git", "-C", str(root)] + list(args),
-                          capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=30)
+    return subprocess.run(
+        ["git", "-C", str(root)] + list(args),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=30,
+    )
 
 
 def _read_migration(name: str) -> str:
@@ -872,9 +1053,17 @@ def _read_migration(name: str) -> str:
     path = Path(__file__).resolve().parent.parent / "db" / name
     if path.is_file():
         return path.read_text(encoding="utf-8")
-    p = subprocess.run(["git", "-C", str(Path(__file__).resolve().parent.parent),
-                        "show", "HEAD:db/%s" % name],
-                       capture_output=True, text=True)
+    p = subprocess.run(
+        [
+            "git",
+            "-C",
+            str(Path(__file__).resolve().parent.parent),
+            "show",
+            "HEAD:db/%s" % name,
+        ],
+        capture_output=True,
+        text=True,
+    )
     if p.returncode == 0 and p.stdout:
         return p.stdout
     raise RuntimeError("cannot read db/%s: not on disk and not in HEAD" % name)
@@ -884,23 +1073,38 @@ def _provision_container():
     name = "health-selftest"
     subprocess.run(["docker", "rm", "-f", name], capture_output=True)
     p = subprocess.run(
-        ["docker", "run", "-d", "--name", name,
-         "-p", "%d:5432" % SELFTEST_PORT,
-         "-e", "POSTGRES_USER=aimem", "-e", "POSTGRES_PASSWORD=localdev",
-         "-e", "POSTGRES_DB=aimem", "postgres:16"],
-        capture_output=True, text=True)
+        [
+            "docker",
+            "run",
+            "-d",
+            "--name",
+            name,
+            "-p",
+            "%d:5432" % SELFTEST_PORT,
+            "-e",
+            "POSTGRES_USER=aimem",
+            "-e",
+            "POSTGRES_PASSWORD=localdev",
+            "-e",
+            "POSTGRES_DB=aimem",
+            "postgres:16",
+        ],
+        capture_output=True,
+        text=True,
+    )
     if p.returncode != 0:
         print("self-test: docker run failed: %s" % p.stderr.strip(), file=sys.stderr)
         return None
     for _ in range(60):
         r = subprocess.run(
             ["docker", "exec", name, "pg_isready", "-U", "aimem", "-d", "aimem"],
-            capture_output=True, text=True)
+            capture_output=True,
+            text=True,
+        )
         if r.returncode == 0:
             return name
         time.sleep(1)
-    print("self-test: throwaway postgres container never became ready",
-          file=sys.stderr)
+    print("self-test: throwaway postgres container never became ready", file=sys.stderr)
     subprocess.run(["docker", "rm", "-f", name], capture_output=True)
     return None
 
@@ -912,8 +1116,10 @@ def _self_test() -> int:
     def want(ok, label, detail=""):
         nonlocal count
         count += 1
-        print("  %s  %s%s" % ("ok  " if ok else "FAIL", label,
-                              "" if ok else "  [%s]" % (detail,)))
+        print(
+            "  %s  %s%s"
+            % ("ok  " if ok else "FAIL", label, "" if ok else "  [%s]" % (detail,))
+        )
         if not ok:
             fails.append(label)
 
@@ -921,14 +1127,22 @@ def _self_test() -> int:
     # another checkout, refuses; the measured checkout, or --url, may write.
     here = Path(__file__).resolve().parent.parent
     other = here.parent
-    want(store_write_refusal(here, env={}) is not None,
-         "no HEALTH_STORE_OWNER refuses the write, even with a store configured")
-    want(store_write_refusal(here, env={OWNER_VAR: str(other)}) is not None,
-         "an owner naming another checkout refuses the write")
-    want(store_write_refusal(here, env={OWNER_VAR: str(here)}) is None,
-         "the owner naming this checkout may write")
-    want(store_write_refusal(here, env={}, explicit_url=True) is None,
-         "an explicit --url is its own declaration")
+    want(
+        store_write_refusal(here, env={}) is not None,
+        "no HEALTH_STORE_OWNER refuses the write, even with a store configured",
+    )
+    want(
+        store_write_refusal(here, env={OWNER_VAR: str(other)}) is not None,
+        "an owner naming another checkout refuses the write",
+    )
+    want(
+        store_write_refusal(here, env={OWNER_VAR: str(here)}) is None,
+        "the owner naming this checkout may write",
+    )
+    want(
+        store_write_refusal(here, env={}, explicit_url=True) is None,
+        "an explicit --url is its own declaration",
+    )
 
     real_environ = dict(os.environ)
     real_local = memdb._LOCAL
@@ -938,41 +1152,86 @@ def _self_test() -> int:
     try:
         # ---- grades are a stated function of distance from target ---------
         want(grade("lower", 100, 100) == "A", "at target is A")
-        want(grade("lower", 100, 105) == "A", "5% over target is still A",
-             grade("lower", 100, 105))
-        want(grade("lower", 100, 105.01) == "A-", "just past 5% drops to A-",
-             grade("lower", 100, 105.01))
-        want(grade("lower", 100, 115) == "A-", "15% over is the A- boundary",
-             grade("lower", 100, 115))
-        want(grade("lower", 100, 115.01) == "B", "just past 15% drops to B",
-             grade("lower", 100, 115.01))
-        want(grade("lower", 100, 135) == "B", "35% over is the B boundary",
-             grade("lower", 100, 135))
-        want(grade("lower", 100, 135.01) == "C", "just past 35% drops to C",
-             grade("lower", 100, 135.01))
-        want(grade("lower", 100, 160) == "C", "60% over is the C boundary",
-             grade("lower", 100, 160))
-        want(grade("lower", 100, 160.01) == "F", "just past 60% is F",
-             grade("lower", 100, 160.01))
-        want(grade("higher", 100, 95) == "A", "higher-is-better: 5% under is A",
-             grade("higher", 100, 95))
-        want(grade("higher", 100, 94.99) == "A-", "just past 5% under drops to A-",
-             grade("higher", 100, 94.99))
-        want(grade("higher", 100, 84.99) == "B", "15.01% under is B",
-             grade("higher", 100, 84.99))
+        want(
+            grade("lower", 100, 105) == "A",
+            "5% over target is still A",
+            grade("lower", 100, 105),
+        )
+        want(
+            grade("lower", 100, 105.01) == "A-",
+            "just past 5% drops to A-",
+            grade("lower", 100, 105.01),
+        )
+        want(
+            grade("lower", 100, 115) == "A-",
+            "15% over is the A- boundary",
+            grade("lower", 100, 115),
+        )
+        want(
+            grade("lower", 100, 115.01) == "B",
+            "just past 15% drops to B",
+            grade("lower", 100, 115.01),
+        )
+        want(
+            grade("lower", 100, 135) == "B",
+            "35% over is the B boundary",
+            grade("lower", 100, 135),
+        )
+        want(
+            grade("lower", 100, 135.01) == "C",
+            "just past 35% drops to C",
+            grade("lower", 100, 135.01),
+        )
+        want(
+            grade("lower", 100, 160) == "C",
+            "60% over is the C boundary",
+            grade("lower", 100, 160),
+        )
+        want(
+            grade("lower", 100, 160.01) == "F",
+            "just past 60% is F",
+            grade("lower", 100, 160.01),
+        )
+        want(
+            grade("higher", 100, 95) == "A",
+            "higher-is-better: 5% under is A",
+            grade("higher", 100, 95),
+        )
+        want(
+            grade("higher", 100, 94.99) == "A-",
+            "just past 5% under drops to A-",
+            grade("higher", 100, 94.99),
+        )
+        want(
+            grade("higher", 100, 84.99) == "B",
+            "15.01% under is B",
+            grade("higher", 100, 84.99),
+        )
         want(grade("higher", 100, 0) == "F", "a zero when the target is 100 is F")
-        want(grade("lower", 100, 60) == "A", "better than target is never penalised",
-             grade("lower", 100, 60))
-        want(grade("higher", 100, 120) == "A", "better than target is never penalised",
-             grade("higher", 100, 120))
-        want(grade("lower", 100, None) == "UNMEASURED",
-             "unmeasurable grades UNMEASURED, never a letter")
-        want(grade("higher", None, 5) == "A",
-             "no target means the first measurement is the floor")
+        want(
+            grade("lower", 100, 60) == "A",
+            "better than target is never penalised",
+            grade("lower", 100, 60),
+        )
+        want(
+            grade("higher", 100, 120) == "A",
+            "better than target is never penalised",
+            grade("higher", 100, 120),
+        )
+        want(
+            grade("lower", 100, None) == "UNMEASURED",
+            "unmeasurable grades UNMEASURED, never a letter",
+        )
+        want(
+            grade("higher", None, 5) == "A",
+            "no target means the first measurement is the floor",
+        )
         want(grade("lower", 0, 0) == "A", "a zero target met by a zero value is A")
-        want(grade("lower", 0, 1) == "F",
-             "any value over a zero target is F, never A",
-             grade("lower", 0, 1))
+        want(
+            grade("lower", 0, 1) == "F",
+            "any value over a zero target is F, never A",
+            grade("lower", 0, 1),
+        )
 
         # ---- fixture tree ------------------------------------------------
         bank = tmp / "bank"
@@ -989,45 +1248,65 @@ def _self_test() -> int:
         claude.write_text("line one\n@rules/one.md\n@rules/two.md\n", encoding="utf-8")
         kpi_mod = _load_kpi()
         loaded = measure_always_loaded(kpi_mod, claude, [bank])
-        want(loaded[0] == len(claude.read_bytes()) + 20,
-             "always-loaded sums CLAUDE.md plus its @ imports", loaded)
+        want(
+            loaded[0] == len(claude.read_bytes()) + 20,
+            "always-loaded sums CLAUDE.md plus its @ imports",
+            loaded,
+        )
 
         fixture_tools = {
             "counts.py": SELFTEST_COUNTS,
             "nocount.py": SELFTEST_NOCOUNT,
             "fails.py": SELFTEST_FAILS,
             "hangs.py": SELFTEST_HANGS,
-            "scraper.py": ('import subprocess, re\n'
-                           'r = subprocess.run(["git", "x"], capture_output=True)\n'
-                           're.search(r"x", r.stdout)\n'),
-            "runner.py": ('import subprocess\n'
-                          'subprocess.run(["git", "x"])\n'),
-            "badroot.py": ('from pathlib import Path\n'
-                           'ROOT = Path(__file__).resolve().parent.parent\n'),
-            "goodroot.py": ('import machinelib\n'
-                            'ROOT = machinelib.memory_bank_root()\n'),
+            "scraper.py": (
+                "import subprocess, re\n"
+                'r = subprocess.run(["git", "x"], capture_output=True)\n'
+                're.search(r"x", r.stdout)\n'
+            ),
+            "runner.py": ('import subprocess\nsubprocess.run(["git", "x"])\n'),
+            "badroot.py": (
+                "from pathlib import Path\n"
+                "ROOT = Path(__file__).resolve().parent.parent\n"
+            ),
+            "goodroot.py": (
+                "import machinelib\nROOT = machinelib.memory_bank_root()\n"
+            ),
         }
         for fname, text in fixture_tools.items():
             (bank / "tools" / fname).write_text(text, encoding="utf-8")
         tool_paths = sorted((bank / "tools").glob("*.py"))
 
         total, counted, blind, failed, timed_out, _refused = kpi_mod.kpi1_numerator(
-            tool_paths, 2)
-        want(total == 7,
-             "passing-assertion numerator counts only the passing tool",
-             (total, counted))
-        want("nocount.py" in blind,
-             "a self-test that prints no count is BLIND, never counted as zero",
-             blind)
-        want("fails.py" in failed,
-             "a self-test that exits nonzero scores nothing", failed)
-        want("hangs.py" in timed_out,
-             "a hanging self-test is timed out, distinct from blind", timed_out)
+            tool_paths, 2
+        )
+        want(
+            total == 7,
+            "passing-assertion numerator counts only the passing tool",
+            (total, counted),
+        )
+        want(
+            "nocount.py" in blind,
+            "a self-test that prints no count is BLIND, never counted as zero",
+            blind,
+        )
+        want(
+            "fails.py" in failed,
+            "a self-test that exits nonzero scores nothing",
+            failed,
+        )
+        want(
+            "hangs.py" in timed_out,
+            "a hanging self-test is timed out, distinct from blind",
+            timed_out,
+        )
 
         per_kb = measure_assertions_per_kb(7, 2048)
         want(per_kb[0] == 3.5, "assertions per KB is a real division", per_kb)
-        want(measure_assertions_per_kb(None, 2048)[0] is None,
-             "no total means UNMEASURED, never 0")
+        want(
+            measure_assertions_per_kb(None, 2048)[0] is None,
+            "no total means UNMEASURED, never 0",
+        )
 
         mdtree = tmp / "mdtree"
         mdtree.mkdir()
@@ -1036,39 +1315,59 @@ def _self_test() -> int:
         (mdtree / "c.py").write_text("print(1)", encoding="utf-8")
         mdpy = measure_markdown_files(mdtree)
         want(mdpy[0] == 2, "markdown count is real", mdpy)
-        want("2 markdown vs 1 python" in mdpy[1], "the python count is in the notes", mdpy)
+        want(
+            "2 markdown vs 1 python" in mdpy[1],
+            "the python count is in the notes",
+            mdpy,
+        )
 
         (bank / "docs" / "s.md").write_text(
-            "This was Superseded on 2026-08-30.\n", encoding="utf-8")
+            "This was Superseded on 2026-08-30.\n", encoding="utf-8"
+        )
         (bank / "docs" / "keep.md").write_text(
-            "Still current, no marker.\n", encoding="utf-8")
+            "Still current, no marker.\n", encoding="utf-8"
+        )
         sup = measure_superseded(bank)
         want(sup[0] == 1, "superseded blocks count marker lines", sup)
 
         sc = measure_scraping(bank / "tools")
-        want(sc[0] == 1,
-             "only a tool that runs a subprocess AND regexes its stdout counts", sc)
+        want(
+            sc[0] == 1,
+            "only a tool that runs a subprocess AND regexes its stdout counts",
+            sc,
+        )
 
         rr = measure_repo_root(bank / "tools")
-        want(rr[0] == 1,
-             "a tool that derives the root and does not import the resolver is "
-             "redefined", rr)
+        want(
+            rr[0] == 1,
+            "a tool that derives the root and does not import the resolver is "
+            "redefined",
+            rr,
+        )
 
         settings = tmp / "settings.local.json"
         settings.write_text(
-            '{"permissions": {"allow": ["a", "b", "c"], "deny": []}}',
-            encoding="utf-8")
+            '{"permissions": {"allow": ["a", "b", "c"], "deny": []}}', encoding="utf-8"
+        )
         prompts = measure_permission_prompts(settings, None)
         want(prompts[0] == 3, "the allow-list length is the count", prompts)
-        want(isinstance(prompts[0], int) and prompts[0] > 0,
-             "a present settings file reports a number, never an implied zero",
-             prompts)
+        want(
+            isinstance(prompts[0], int) and prompts[0] > 0,
+            "a present settings file reports a number, never an implied zero",
+            prompts,
+        )
         prompts2 = measure_permission_prompts(settings, (5, "2026-09-03"))
-        want(prompts2[0] == 3 and "delta -2" in prompts2[1],
-             "with a previous sample the delta is in the notes", prompts2)
+        want(
+            prompts2[0] == 3 and "delta -2" in prompts2[1],
+            "with a previous sample the delta is in the notes",
+            prompts2,
+        )
         missing_prompts = measure_permission_prompts(tmp / "missing.json", None)
-        want(missing_prompts[0] is None and "missing" in missing_prompts[1],
-             "a missing settings file is UNMEASURED, never 0", missing_prompts)
+        want(
+            missing_prompts[0] is None and "missing" in missing_prompts[1],
+            "a missing settings file is UNMEASURED, never 0",
+            missing_prompts,
+        )
 
         gitrepo = tmp / "gitrepo"
         gitrepo.mkdir()
@@ -1093,14 +1392,22 @@ def _self_test() -> int:
         _git(gitrepo, "add", ".")
         _git(gitrepo, "commit", "-m", "merge mac into windows")
         manual = measure_manual_interventions(gitrepo, ["windows", "mac"], None)
-        want(manual[0] == 2,
-             "deliverable and stamp commits are excluded, everything else "
-             "counted once", manual)
-        want("session start (auto" not in manual[1],
-             "a HOOK'S OWN COMMIT IS NOT A MANUAL INTERVENTION: counting the "
-             "routine inverts the rule the metric measures", manual)
-        want("fix a typo by hand" in manual[1] and "merge mac into windows" in manual[1],
-             "the counted subjects are named", manual)
+        want(
+            manual[0] == 2,
+            "deliverable and stamp commits are excluded, everything else counted once",
+            manual,
+        )
+        want(
+            "session start (auto" not in manual[1],
+            "a HOOK'S OWN COMMIT IS NOT A MANUAL INTERVENTION: counting the "
+            "routine inverts the rule the metric measures",
+            manual,
+        )
+        want(
+            "fix a typo by hand" in manual[1] and "merge mac into windows" in manual[1],
+            "the counted subjects are named",
+            manual,
+        )
 
         csvp = bank / "automation" / "driver-errors.csv"
         csvp.write_text(
@@ -1108,52 +1415,87 @@ def _self_test() -> int:
             "2026-09-04T10:00:00Z,l,x,m,permission_denied,ls,x\n"
             "2026-09-04T11:00:00Z,l,x,m,permission_denied,ls,x\n"
             "2026-09-04T12:00:00Z,l,x,m,guard_block,ls,x\n"
-            "2026-09-04T13:00:00Z,l,x,m,other,ls,x\n", encoding="utf-8")
+            "2026-09-04T13:00:00Z,l,x,m,other,ls,x\n",
+            encoding="utf-8",
+        )
         fail = measure_driver_failures(csvp, "2026-09-04")
         want(fail[0] == 25.0, "unclassified rate is 1 of 4 = 25.0%", fail)
-        want("2 permission_denied, 1 guard_block, 1 unclassified" in fail[1],
-             "the per-cause breakdown is in the notes", fail)
-        want(measure_driver_failures(bank / "automation" / "nope.csv", None)[0] is None,
-             "a missing csv is UNMEASURED, never 0")
+        want(
+            "2 permission_denied, 1 guard_block, 1 unclassified" in fail[1],
+            "the per-cause breakdown is in the notes",
+            fail,
+        )
+        want(
+            measure_driver_failures(bank / "automation" / "nope.csv", None)[0] is None,
+            "a missing csv is UNMEASURED, never 0",
+        )
 
         (bank / "queue" / "orders" / "1-a.md").write_text(
-            "---\nwrites: tools/x.py\n---\n", encoding="utf-8")
+            "---\nwrites: tools/x.py\n---\n", encoding="utf-8"
+        )
         (bank / "queue" / "orders" / "2-b.md").write_text(
-            "---\nwrites: tools/x.py,db/1.sql\n---\n", encoding="utf-8")
+            "---\nwrites: tools/x.py,db/1.sql\n---\n", encoding="utf-8"
+        )
         (bank / "queue" / "orders" / "done" / "3-c.md").write_text(
-            "---\nwrites: tools/y.py\n---\n", encoding="utf-8")
+            "---\nwrites: tools/y.py\n---\n", encoding="utf-8"
+        )
         recut = measure_re_cut_orders(bank)
-        want(recut[0] == 1,
-             "a write target claimed by 2+ orders is a re-cut", recut)
+        want(recut[0] == 1, "a write target claimed by 2+ orders is a re-cut", recut)
         want("tools/x.py" in recut[1], "the re-cut target is named", recut)
 
         # ---- regression flag even when the grade is high ------------------
         spec = SPEC_BY_ID["always_loaded_bytes"]
         reg = regression_text(spec, 96, (95, "2026-09-03"))
-        want("REGRESSION +1 vs 2026-09-03" in reg,
-             "a metric that got worse is flagged with its delta", reg)
-        want(grade(spec["direction"], spec["target"], 96) == "A",
-             "a value below a lower target still grades A: the regression is "
-             "flagged separately", grade(spec["direction"], spec["target"], 96))
+        want(
+            "REGRESSION +1 vs 2026-09-03" in reg,
+            "a metric that got worse is flagged with its delta",
+            reg,
+        )
+        want(
+            grade(spec["direction"], spec["target"], 96) == "A",
+            "a value below a lower target still grades A: the regression is "
+            "flagged separately",
+            grade(spec["direction"], spec["target"], 96),
+        )
 
         results = [
-            dict(id="always_loaded_bytes", name="always-loaded bytes", value=96,
-                 notes="96 bytes over 4 files", grade="A"),
-            dict(id="manual_interventions", name="manual interventions", value=1,
-                 notes="1 commit: fix a typo by hand", grade="F"),
+            dict(
+                id="always_loaded_bytes",
+                name="always-loaded bytes",
+                value=96,
+                notes="96 bytes over 4 files",
+                grade="A",
+            ),
+            dict(
+                id="manual_interventions",
+                name="manual interventions",
+                value=1,
+                notes="1 commit: fix a typo by hand",
+                grade="F",
+            ),
         ]
-        card = render_card("2026-09-04", results,
-                           {"always_loaded_bytes": (95, "2026-09-03")}, bank)
-        want("REGRESSION +1 vs 2026-09-03" in card,
-             "the card prints the regression delta", card)
-        want("NEXT ACTIONS" in card and "cut an order that absorbs the 1 hand-fix" in card,
-             "the card prints the specific next action for the below-A- metric", card)
+        card = render_card(
+            "2026-09-04", results, {"always_loaded_bytes": (95, "2026-09-03")}, bank
+        )
+        want(
+            "REGRESSION +1 vs 2026-09-03" in card,
+            "the card prints the regression delta",
+            card,
+        )
+        want(
+            "NEXT ACTIONS" in card
+            and "cut an order that absorbs the 1 hand-fix" in card,
+            "the card prints the specific next action for the below-A- metric",
+            card,
+        )
 
         # ---- DB: a throwaway postgres container ---------------------------
         # The migrations ship with your store, not with this repo: a checkout
         # without db/ skips the block out loud instead of crashing in it.
         try:
-            migrations = [_read_migration(m) for m in ("001_initial.sql", "005_health.sql")]
+            migrations = [
+                _read_migration(m) for m in ("001_initial.sql", "005_health.sql")
+            ]
         except RuntimeError as exc:
             migrations = None
             missing = str(exc)
@@ -1168,11 +1510,24 @@ def _self_test() -> int:
             want(False, "throwaway postgres container", "docker unavailable")
         elif name is not None:
             live_url = "postgres://aimem:localdev@%s:%d/aimem" % (
-                ".".join(("127", "0", "0", "1")), SELFTEST_PORT)
+                ".".join(("127", "0", "0", "1")),
+                SELFTEST_PORT,
+            )
 
             def container_psql(sql, tuples_only=False):
-                cmd = ["docker", "exec", "-i", name, "psql", "-U", "aimem",
-                       "-d", "aimem", "-v", "ON_ERROR_STOP=1"]
+                cmd = [
+                    "docker",
+                    "exec",
+                    "-i",
+                    name,
+                    "psql",
+                    "-U",
+                    "aimem",
+                    "-d",
+                    "aimem",
+                    "-v",
+                    "ON_ERROR_STOP=1",
+                ]
                 if tuples_only:
                     cmd += ["-t", "-A"]
                 cmd += ["-c", sql]
@@ -1181,39 +1536,59 @@ def _self_test() -> int:
 
             os.environ["MEMDB_URL"] = live_url
             rc, _o, err = container_psql(migrations[0])
-            want(rc == 0 and not (err or "").lower().startswith("error"),
-                 "migration 001 applies cleanly", err)
+            want(
+                rc == 0 and not (err or "").lower().startswith("error"),
+                "migration 001 applies cleanly",
+                err,
+            )
             rc, _o, err = container_psql(migrations[1])
-            want(rc == 0 and not (err or "").lower().startswith("error"),
-                 "migration 005 applies cleanly", err)
+            want(
+                rc == 0 and not (err or "").lower().startswith("error"),
+                "migration 005 applies cleanly",
+                err,
+            )
             rc, out, _e = container_psql(
-                "SELECT version FROM schema_version WHERE version = 5", tuples_only=True)
+                "SELECT version FROM schema_version WHERE version = 5", tuples_only=True
+            )
             want(out == "5", "migration 005 records schema_version 5", out)
             rc, out, _e = container_psql(
-                "SELECT count(*) FROM health", tuples_only=True)
+                "SELECT count(*) FROM health", tuples_only=True
+            )
             want(out == "0", "health starts empty", out)
 
             rows_once = [
-                dict(id="always_loaded_bytes", name="always-loaded bytes",
-                     value=100, notes="100 bytes over 4 files", grade="A"),
-                dict(id="manual_interventions", name="manual interventions",
-                     value=2, notes="2 commits", grade="A-"),
+                dict(
+                    id="always_loaded_bytes",
+                    name="always-loaded bytes",
+                    value=100,
+                    notes="100 bytes over 4 files",
+                    grade="A",
+                ),
+                dict(
+                    id="manual_interventions",
+                    name="manual interventions",
+                    value=2,
+                    notes="2 commits",
+                    grade="A-",
+                ),
             ]
             rc, msg = _write_rows("2026-09-04", rows_once)
             want(rc == 0, "the write succeeds", msg)
             rc, out, _e = container_psql(
-                "SELECT count(*) FROM health", tuples_only=True)
+                "SELECT count(*) FROM health", tuples_only=True
+            )
             want(out == "2", "two metrics are two rows", out)
             rows_once[0]["value"] = 150
             rc, msg = _write_rows("2026-09-04", rows_once)
             want(rc == 0, "writing twice on one day still succeeds", msg)
             rc, out, _e = container_psql(
-                "SELECT count(*) FROM health", tuples_only=True)
-            want(out == "2", "writing twice on one day UPDATES, never duplicates",
-                 out)
+                "SELECT count(*) FROM health", tuples_only=True
+            )
+            want(out == "2", "writing twice on one day UPDATES, never duplicates", out)
             rc, out, _e = container_psql(
                 "SELECT value FROM health WHERE metric = 'always_loaded_bytes'",
-                tuples_only=True)
+                tuples_only=True,
+            )
             want(out == "150", "the second write updated the row", out)
 
             # The round trip, against a REAL stored row rather than a literal.
@@ -1221,33 +1596,57 @@ def _self_test() -> int:
             # the test agreed with the code: the live column is NUMERIC, and
             # float - Decimal raised TypeError on every card render.
             prev_live = _fetch_previous("2026-09-05")
-            want(prev_live is not None and "always_loaded_bytes" in prev_live,
-                 "the store answers with the previous day's row", prev_live)
+            want(
+                prev_live is not None and "always_loaded_bytes" in prev_live,
+                "the store answers with the previous day's row",
+                prev_live,
+            )
             stored = prev_live["always_loaded_bytes"][0]
-            want(isinstance(stored, float),
-                 "a NUMERIC column arrives as float, never Decimal: nothing "
-                 "downstream knows the store's types",
-                 type(stored).__name__)
-            live_reg = regression_text(SPEC_BY_ID["always_loaded_bytes"],
-                                       160.0, prev_live["always_loaded_bytes"])
-            want("REGRESSION +10 vs 2026-09-04" in live_reg,
-                 "a stored row drives the regression delta without raising",
-                 live_reg)
+            want(
+                isinstance(stored, float),
+                "a NUMERIC column arrives as float, never Decimal: nothing "
+                "downstream knows the store's types",
+                type(stored).__name__,
+            )
+            live_reg = regression_text(
+                SPEC_BY_ID["always_loaded_bytes"],
+                160.0,
+                prev_live["always_loaded_bytes"],
+            )
+            want(
+                "REGRESSION +10 vs 2026-09-04" in live_reg,
+                "a stored row drives the regression delta without raising",
+                live_reg,
+            )
 
-            rc, msg = _write_rows("2026-09-04", [
-                dict(id="driver_failures", name="driver failures", value=None,
-                     notes="csv missing", grade="UNMEASURED")])
+            rc, msg = _write_rows(
+                "2026-09-04",
+                [
+                    dict(
+                        id="driver_failures",
+                        name="driver failures",
+                        value=None,
+                        notes="csv missing",
+                        grade="UNMEASURED",
+                    )
+                ],
+            )
             want(rc == 0, "an UNMEASURED metric still writes", msg)
             rc, out, _e = container_psql(
                 "SELECT grade, value IS NULL FROM health "
-                "WHERE metric = 'driver_failures'", tuples_only=True)
-            want(out == "UNMEASURED|t",
-                 "unmeasurable records grade UNMEASURED and a NULL value, "
-                 "never 0", out)
+                "WHERE metric = 'driver_failures'",
+                tuples_only=True,
+            )
+            want(
+                out == "UNMEASURED|t",
+                "unmeasurable records grade UNMEASURED and a NULL value, never 0",
+                out,
+            )
 
             for table in ("jobs", "lanes", "runs", "events", "facts", "queries"):
                 rc, out, _e = container_psql(
-                    "SELECT count(*) FROM %s" % table, tuples_only=True)
+                    "SELECT count(*) FROM %s" % table, tuples_only=True
+                )
                 want(out == "0", "nothing was written to %s" % table, out)
     finally:
         memdb._LOCAL = real_local

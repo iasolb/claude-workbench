@@ -38,8 +38,14 @@ import subprocess
 import sys
 from pathlib import Path
 
-CONF = Path(os.environ.get("WORKBENCH_CONF", str(Path.home() / ".claude" / "workbench.conf"))).expanduser()
-STAGING = Path(os.environ.get("SECRET_STAGING_DIR", str(Path.home() / ".claude" / "secret-staging"))).expanduser()
+CONF = Path(
+    os.environ.get("WORKBENCH_CONF", str(Path.home() / ".claude" / "workbench.conf"))
+).expanduser()
+STAGING = Path(
+    os.environ.get(
+        "SECRET_STAGING_DIR", str(Path.home() / ".claude" / "secret-staging")
+    )
+).expanduser()
 REF_PREFIX = "keychain:"
 NOT_FOUND_RC = 44
 DEFAULT_SECRET_NAMES = ("API_KEY", "ACCESS_TOKEN", "DATABASE_URL", "SERVICE_TOKEN")
@@ -49,9 +55,15 @@ REMOTE_ALIAS_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 
 def secret_names() -> tuple[str, ...]:
     raw = os.environ.get("SECRET_NAMES")
-    names = tuple(value.strip() for value in raw.split(",") if value.strip()) if raw else DEFAULT_SECRET_NAMES
+    names = (
+        tuple(value.strip() for value in raw.split(",") if value.strip())
+        if raw
+        else DEFAULT_SECRET_NAMES
+    )
     if not all(NAME_PATTERN.fullmatch(name) for name in names):
-        raise ValueError("SECRET_NAMES must contain comma-separated environment variable names")
+        raise ValueError(
+            "SECRET_NAMES must contain comma-separated environment variable names"
+        )
     return names
 
 
@@ -64,11 +76,16 @@ def remote_config() -> dict[str, dict[str, str]]:
     if not isinstance(parsed, dict):
         raise ValueError("SECRET_REMOTES must be a JSON object")
     for alias, remote in parsed.items():
-        if (not isinstance(alias, str) or not REMOTE_ALIAS_PATTERN.fullmatch(alias)
-                or not isinstance(remote, dict)
-                or not isinstance(remote.get("python"), str)
-                or not isinstance(remote.get("tool"), str)):
-            raise ValueError("each SECRET_REMOTES entry needs a safe alias, python, and tool path")
+        if (
+            not isinstance(alias, str)
+            or not REMOTE_ALIAS_PATTERN.fullmatch(alias)
+            or not isinstance(remote, dict)
+            or not isinstance(remote.get("python"), str)
+            or not isinstance(remote.get("tool"), str)
+        ):
+            raise ValueError(
+                "each SECRET_REMOTES entry needs a safe alias, python, and tool path"
+            )
     return parsed
 
 
@@ -83,7 +100,7 @@ def parse_conf(path: Path = CONF) -> dict[str, str]:
         if not line or line.startswith("#") or "=" not in line:
             continue
         if line.startswith("export "):
-            line = line[len("export "):]
+            line = line[len("export ") :]
         key, _, value = line.partition("=")
         result[key.strip()] = value.strip().strip('"').strip("'")
     return result
@@ -92,7 +109,7 @@ def parse_conf(path: Path = CONF) -> dict[str, str]:
 def keystore_service(reference: str) -> str:
     if not reference.startswith(REF_PREFIX):
         raise ValueError(f"not a keystore reference: {reference!r}")
-    return reference[len(REF_PREFIX):]
+    return reference[len(REF_PREFIX) :]
 
 
 class KeystoreUnavailable(RuntimeError):
@@ -110,10 +127,14 @@ def classify_lookup(returncode: int, stdout: str, stderr: str) -> str | None:
 
 def keystore_get(service: str) -> str | None:
     if platform.system() != "Darwin":
-        raise NotImplementedError(f"no keystore backend for {platform.system()}; configure one before use")
+        raise NotImplementedError(
+            f"no keystore backend for {platform.system()}; configure one before use"
+        )
     process = subprocess.run(
         ["/usr/bin/security", "find-generic-password", "-s", service, "-w"],
-        capture_output=True, text=True)
+        capture_output=True,
+        text=True,
+    )
     return classify_lookup(process.returncode, process.stdout, process.stderr)
 
 
@@ -121,11 +142,24 @@ def keystore_set(service: str, value: str) -> None:
     if platform.system() != "Darwin":
         raise NotImplementedError(f"no keystore backend for {platform.system()}")
     process = subprocess.run(
-        ["/usr/bin/security", "add-generic-password", "-s", service,
-         "-a", os.environ.get("USER", "owner"), "-w", value, "-U"],
-        capture_output=True, text=True)
+        [
+            "/usr/bin/security",
+            "add-generic-password",
+            "-s",
+            service,
+            "-a",
+            os.environ.get("USER", "owner"),
+            "-w",
+            value,
+            "-U",
+        ],
+        capture_output=True,
+        text=True,
+    )
     if process.returncode:
-        raise RuntimeError(f"keystore write failed for {service}: {process.stderr.strip()}")
+        raise RuntimeError(
+            f"keystore write failed for {service}: {process.stderr.strip()}"
+        )
 
 
 def ensure_ref(name: str, service: str, conf_path: Path = CONF) -> None:
@@ -162,14 +196,18 @@ def import_staged(staging: Path = STAGING) -> list[str]:
         service = name.lower().replace("_", "-")
         keystore_set(service, value)
         if keystore_get(service) != value:
-            raise RuntimeError(f"{name} did not read back from the keystore; staged file is retained")
+            raise RuntimeError(
+                f"{name} did not read back from the keystore; staged file is retained"
+            )
         ensure_ref(name, service)
         path.unlink()
         moved.append(name)
     return moved
 
 
-def secret_env(conf: dict[str, str], environ: dict[str, str], getter=None) -> tuple[dict[str, str] | None, str]:
+def secret_env(
+    conf: dict[str, str], environ: dict[str, str], getter=None
+) -> tuple[dict[str, str] | None, str]:
     getter = getter or keystore_get
     result = dict(environ)
     for key in sorted(conf):
@@ -198,12 +236,17 @@ def resolve(name: str, conf: dict[str, str] | None = None) -> str | None:
         value = keystore_get(keystore_service(reference))
         if value:
             return value
-        print(f"[secret] {name} reference has no keystore item; set it with secret.py set {name}",
-              file=sys.stderr)
+        print(
+            f"[secret] {name} reference has no keystore item; set it with secret.py set {name}",
+            file=sys.stderr,
+        )
         return None
     value = conf.get(name)
     if value:
-        print(f"[secret] {name} remains plaintext in the config; run secret.py migrate", file=sys.stderr)
+        print(
+            f"[secret] {name} remains plaintext in the config; run secret.py migrate",
+            file=sys.stderr,
+        )
     return value
 
 
@@ -217,7 +260,10 @@ def migrate() -> int:
         service = name.lower().replace("_", "-")
         keystore_set(service, value)
         if keystore_get(service) != value:
-            print(f"[secret] {name} did not read back; config left unchanged", file=sys.stderr)
+            print(
+                f"[secret] {name} did not read back; config left unchanged",
+                file=sys.stderr,
+            )
             return 1
         moved.append(name)
     if not moved:
@@ -228,7 +274,7 @@ def migrate() -> int:
         line = raw.strip()
         key = line.split("=", 1)[0].strip() if "=" in line else ""
         if key in moved:
-            output.append(f"{key}_REF={REF_PREFIX}{key.lower().replace('_', '-') }\n")
+            output.append(f"{key}_REF={REF_PREFIX}{key.lower().replace('_', '-')}\n")
         else:
             output.append(raw)
     CONF.write_text("".join(output), encoding="utf-8")
@@ -242,7 +288,11 @@ def cmd_list() -> int:
         reference = conf.get(f"{name}_REF")
         if reference:
             try:
-                state = "present" if keystore_get(keystore_service(reference)) is not None else "MISSING"
+                state = (
+                    "present"
+                    if keystore_get(keystore_service(reference)) is not None
+                    else "MISSING"
+                )
             except (KeystoreUnavailable, NotImplementedError) as exc:
                 state = f"UNREADABLE, {exc}"
             print(f"{name}: {reference} [{state}]")
@@ -276,7 +326,11 @@ def send(name: str, alias: str) -> int:
     remote = remotes[alias]
     process = subprocess.run(
         ["ssh", alias, remote["python"], remote["tool"], "receive", name],
-        input=value, capture_output=True, text=True, timeout=120)
+        input=value,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
     sys.stdout.write(process.stdout)
     sys.stderr.write(process.stderr)
     return process.returncode
@@ -318,21 +372,32 @@ def self_test() -> int:
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
         config = root / "config"
-        config.write_text("# comment\nNAME=value\nexport ACCESS_TOKEN_REF='keychain:access-token'\nignored\n",
-                          encoding="utf-8")
+        config.write_text(
+            "# comment\nNAME=value\nexport ACCESS_TOKEN_REF='keychain:access-token'\nignored\n",
+            encoding="utf-8",
+        )
         parsed = parse_conf(config)
         want("key-value config parses", parsed.get("NAME") == "value")
-        want("export prefix and quotes are removed", parsed.get("ACCESS_TOKEN_REF") == "keychain:access-token")
+        want(
+            "export prefix and quotes are removed",
+            parsed.get("ACCESS_TOKEN_REF") == "keychain:access-token",
+        )
         want("comment and invalid lines are ignored", "ignored" not in parsed)
         want("missing config is empty", parse_conf(root / "missing") == {})
     want("success returns keychain value", classify_lookup(0, "value\n", "") == "value")
-    want("not-found is distinct from a read error", classify_lookup(NOT_FOUND_RC, "", "") is None)
+    want(
+        "not-found is distinct from a read error",
+        classify_lookup(NOT_FOUND_RC, "", "") is None,
+    )
     try:
         classify_lookup(36, "", "")
         want("keychain failure raises", False)
     except KeystoreUnavailable:
         want("keychain failure raises", True)
-    want("keychain reference is unwrapped", keystore_service("keychain:service") == "service")
+    want(
+        "keychain reference is unwrapped",
+        keystore_service("keychain:service") == "service",
+    )
     try:
         keystore_service("raw-value")
         want("bare value is refused as a reference", False)
@@ -341,27 +406,52 @@ def self_test() -> int:
     with tempfile.TemporaryDirectory() as temp:
         staging = Path(temp) / "staging"
         staged = receive("ACCESS_TOKEN", "sample-value", staging)
-        want("receive stages the value exactly", staged.read_text(encoding="utf-8") == "sample-value")
+        want(
+            "receive stages the value exactly",
+            staged.read_text(encoding="utf-8") == "sample-value",
+        )
         if os.name == "posix":
-            want("staged file and directory are private", staged.stat().st_mode & 0o777 == 0o600 and
-                 staging.stat().st_mode & 0o777 == 0o700)
-        want("empty staging directory imports no values", import_staged(Path(temp) / "empty") == [])
+            want(
+                "staged file and directory are private",
+                staged.stat().st_mode & 0o777 == 0o600
+                and staging.stat().st_mode & 0o777 == 0o700,
+            )
+        want(
+            "empty staging directory imports no values",
+            import_staged(Path(temp) / "empty") == [],
+        )
     conf = {"ACCESS_TOKEN_REF": "keychain:access-token"}
-    environment, error = secret_env(conf, {"PATH": "/bin"}, lambda service: "sample-value")
-    want("reference becomes an environment value", not error and environment is not None and
-         environment.get("ACCESS_TOKEN") == "sample-value")
-    environment, error = secret_env(conf, {"ACCESS_TOKEN": "already-set"}, lambda _service: None)
-    want("existing environment value takes precedence", environment is not None and
-         environment.get("ACCESS_TOKEN") == "already-set")
+    environment, error = secret_env(
+        conf, {"PATH": "/bin"}, lambda service: "sample-value"
+    )
+    want(
+        "reference becomes an environment value",
+        not error
+        and environment is not None
+        and environment.get("ACCESS_TOKEN") == "sample-value",
+    )
+    environment, error = secret_env(
+        conf, {"ACCESS_TOKEN": "already-set"}, lambda _service: None
+    )
+    want(
+        "existing environment value takes precedence",
+        environment is not None and environment.get("ACCESS_TOKEN") == "already-set",
+    )
     environment, error = secret_env(conf, {}, lambda _service: None)
-    want("missing keystore value refuses", environment is None and "ACCESS_TOKEN" in error)
+    want(
+        "missing keystore value refuses",
+        environment is None and "ACCESS_TOKEN" in error,
+    )
     want("unconfigured remote alias is refused", "build-host" not in remote_config())
     previous_remotes = os.environ.get("SECRET_REMOTES")
     try:
-        os.environ["SECRET_REMOTES"] = json.dumps({
-            "build-host": {"python": "python3", "tool": "~/tools/secret.py"}})
-        want("a configured hyphenated SSH alias is accepted",
-             "build-host" in remote_config())
+        os.environ["SECRET_REMOTES"] = json.dumps(
+            {"build-host": {"python": "python3", "tool": "~/tools/secret.py"}}
+        )
+        want(
+            "a configured hyphenated SSH alias is accepted",
+            "build-host" in remote_config(),
+        )
     finally:
         if previous_remotes is None:
             os.environ.pop("SECRET_REMOTES", None)
@@ -423,7 +513,10 @@ def main() -> int:
             print(f"secret: {args[1]} is not in SECRET_NAMES", file=sys.stderr)
             return 2
         if sys.stdin.isatty():
-            print("secret: pipe the value through stdin; do not pass it as an argument", file=sys.stderr)
+            print(
+                "secret: pipe the value through stdin; do not pass it as an argument",
+                file=sys.stderr,
+            )
             return 2
         value = sys.stdin.read().strip()
         if not value:

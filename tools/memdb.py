@@ -109,7 +109,10 @@ def local_port() -> int:
         try:
             out = subprocess.run(
                 [docker, "port", CONTAINER, "5432/tcp"],
-                capture_output=True, text=True, timeout=15)
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
         except (OSError, subprocess.SubprocessError):
             continue
         if out.returncode != 0:
@@ -119,6 +122,7 @@ def local_port() -> int:
             if hostport.isdigit():
                 return int(hostport)
     return LOCAL_PORT_FALLBACK
+
 
 UNREACHABLE = 3
 
@@ -142,11 +146,13 @@ class SelfTestWriteRefused(CouldNotAsk):
 # A write that does not LEAD with its verb: fact.py's supersede is
 # `WITH closed AS (UPDATE facts SET ...) INSERT ...`, which is_write misses.
 _WRITE_ANYWHERE = re.compile(
-    r"\b(insert\s+into|update\s+\w+\s+set|delete\s+from|truncate)\b", re.I)
+    r"\b(insert\s+into|update\s+\w+\s+set|delete\s+from|truncate)\b", re.I
+)
 
 
-def self_test_write_refusal(sql: str, write: bool = False, argv=None,
-                            env=None, local: bool | None = None) -> str:
+def self_test_write_refusal(
+    sql: str, write: bool = False, argv=None, env=None, local: bool | None = None
+) -> str:
     """Why this statement may not run, or "" when it may.
 
     THE RULE (queue/global.md, the memory DB goal): a self-test must never be
@@ -182,15 +188,16 @@ class ArgMismatch(Exception):
 
 def _driver_missing_message() -> str:
     install = f"{sys.executable} -m pip install pg8000"
-    return (f"memdb: the pg8000 driver is not installed. "
-            f"Install it with:\n    {install}")
+    return f"memdb: the pg8000 driver is not installed. Install it with:\n    {install}"
 
 
 def _source_label() -> str:
     """Host/database for the source this tool queries, never its credentials."""
     if _LOCAL:
-        return (f"LOCAL docker container {CONTAINER} at "
-                f"{LOCAL_HOST}:{local_port()}, database {DB_NAME}")
+        return (
+            f"LOCAL docker container {CONTAINER} at "
+            f"{LOCAL_HOST}:{local_port()}, database {DB_NAME}"
+        )
     # .get, never [...]: this runs INSIDE _query's could-not-ask handler, and
     # with MEMDB_URL unset a KeyError here replaced the honest "could not ask"
     # with a traceback (measured on a second environment, 2026-10-16).
@@ -209,10 +216,13 @@ def _guard_source() -> int | None:
     """Refuse to guess the source. Exit 3 unless MEMDB_URL or --local is set."""
     if _LOCAL or os.environ.get("MEMDB_URL"):
         return None
-    print("memdb: MEMDB_URL is not set and --local was not passed. "
-          "A local answer may never stand in for the shared database. "
-          "Set MEMDB_URL, or pass --local to deliberately use the local "
-          "container.", file=sys.stderr)
+    print(
+        "memdb: MEMDB_URL is not set and --local was not passed. "
+        "A local answer may never stand in for the shared database. "
+        "Set MEMDB_URL, or pass --local to deliberately use the local "
+        "container.",
+        file=sys.stderr,
+    )
     return UNREACHABLE
 
 
@@ -221,8 +231,13 @@ def _connect():
     MEMDB_URL by default; the local container only when --local is set, never
     as a silent fallback."""
     if _LOCAL:
-        return pg8000.connect(user=DB_USER, host=LOCAL_HOST,
-                              port=local_port(), database=DB_NAME, timeout=60)
+        return pg8000.connect(
+            user=DB_USER,
+            host=LOCAL_HOST,
+            port=local_port(),
+            database=DB_NAME,
+            timeout=60,
+        )
     url = os.environ.get("MEMDB_URL")
     if not url:
         raise CouldNotAsk("MEMDB_URL is not set, so there is no source to ask")
@@ -237,13 +252,26 @@ def _connect():
     )
 
 
-WRITE_VERBS = frozenset((
-    "insert", "update", "delete", "truncate", "merge", "copy",
-    "create", "alter", "drop", "grant", "revoke", "comment", "refresh",
-    # A db/ migration opens with BEGIN; treating it as a read let one run
-    # with no --write and no (COMMITTED) line (2026-09-23).
-    "begin",
-))
+WRITE_VERBS = frozenset(
+    (
+        "insert",
+        "update",
+        "delete",
+        "truncate",
+        "merge",
+        "copy",
+        "create",
+        "alter",
+        "drop",
+        "grant",
+        "revoke",
+        "comment",
+        "refresh",
+        # A db/ migration opens with BEGIN; treating it as a read let one run
+        # with no --write and no (COMMITTED) line (2026-09-23).
+        "begin",
+    )
+)
 
 
 def is_write(sql: str) -> bool:
@@ -292,13 +320,15 @@ def _query(sql: str, params: tuple = (), write: bool = False) -> list[list]:
         # 'decode'`, which reached the user as a nine-frame traceback. A
         # traceback is not a state a caller can branch on.
         raise CouldNotAsk(
-            f"{type(exc).__name__}: {exc} (source: {_source_label()})") from exc
+            f"{type(exc).__name__}: {exc} (source: {_source_label()})"
+        ) from exc
     try:
         cur = conn.cursor()
         try:
             cur.execute(sql, params)
-            rows = ([] if cur.description is None
-                    else [list(row) for row in cur.fetchall()])
+            rows = (
+                [] if cur.description is None else [list(row) for row in cur.fetchall()]
+            )
             # COMMIT ALWAYS, AND THAT IS THE FIX. pg8000 opens a transaction
             # and does not autocommit, so the `conn.close()` below used to ROLL
             # BACK every statement. Measured 2026-09-10: an INSERT ... RETURNING
@@ -335,9 +365,9 @@ def _render(rows: list[list]) -> str:
     return "\n".join("\t".join(_cell(v) for v in row) for row in rows)
 
 
-def _run_query(sql: str, params: tuple = (),
-               failed: str = "the query failed",
-               write: bool = False) -> tuple[int, list[list] | None]:
+def _run_query(
+    sql: str, params: tuple = (), failed: str = "the query failed", write: bool = False
+) -> tuple[int, list[list] | None]:
     """Run SQL, mapping each failure to its exit code and message. Success
     returns (0, rows); a failure returns (exit_code, None)."""
     try:
@@ -366,8 +396,9 @@ def declared_args(raw: str | None) -> tuple[str, ...]:
     return split_args(raw)
 
 
-def stored_query(name: str, args: tuple[str, ...] = (),
-                 local: bool = False) -> list[list]:
+def stored_query(
+    name: str, args: tuple[str, ...] = (), local: bool = False
+) -> list[list]:
     """Run the stored query `name` with `args` and return typed rows.
 
     THE IN-PROCESS ENTRY POINT, and it exists so no other tool ever parses this
@@ -388,12 +419,13 @@ def stored_query(name: str, args: tuple[str, ...] = (),
         if not local and not os.environ.get("MEMDB_URL"):
             raise CouldNotAsk(
                 "MEMDB_URL is not set, so there is no source to ask. A local "
-                "answer may never stand in for the shared database.")
-        found = _query("SELECT sql_text, args FROM queries WHERE name = %s",
-                       (name,))
+                "answer may never stand in for the shared database."
+            )
+        found = _query("SELECT sql_text, args FROM queries WHERE name = %s", (name,))
         if not found:
             raise NoSuchQuestion(
-                f"no stored question called '{name}'. Run --list to see them.")
+                f"no stored question called '{name}'. Run --list to see them."
+            )
         sql_text, raw_declared = found[0][0], found[0][1]
         wanted = declared_args(raw_declared)
         if len(wanted) != len(args):
@@ -401,7 +433,8 @@ def stored_query(name: str, args: tuple[str, ...] = (),
                 f"'{name}' declares {len(wanted)} parameter(s) "
                 f"({', '.join(wanted) if wanted else 'none'}) and "
                 f"{len(args)} were supplied. A filter dropped in silence is a "
-                f"wrong answer that looks like a right one.")
+                f"wrong answer that looks like a right one."
+            )
         return _query(sql_text, args)
     finally:
         _LOCAL = was_local
@@ -412,18 +445,28 @@ def main() -> int:
     ap.add_argument("name", nargs="?", help="a stored question's name")
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--sql", help="run ad hoc SQL instead of a stored question")
-    ap.add_argument("--sql-file",
-                    help="read the statement from a FILE, so quoting, "
-                         "backticks and newlines never pass through a shell "
-                         "argument")
-    ap.add_argument("--args",
-                    help="positional parameters for a stored question, comma "
-                         "separated, e.g. --args pc,<owner>/ExampleProject")
-    ap.add_argument("--local", action="store_true",
-                    help="use the LOCAL container, loudly, instead of MEMDB_URL")
-    ap.add_argument("--write", action="store_true",
-                    help="COMMIT a statement that changes the database; "
-                         "without it a write is refused, never silently lost")
+    ap.add_argument(
+        "--sql-file",
+        help="read the statement from a FILE, so quoting, "
+        "backticks and newlines never pass through a shell "
+        "argument",
+    )
+    ap.add_argument(
+        "--args",
+        help="positional parameters for a stored question, comma "
+        "separated, e.g. --args pc,<owner>/ExampleProject",
+    )
+    ap.add_argument(
+        "--local",
+        action="store_true",
+        help="use the LOCAL container, loudly, instead of MEMDB_URL",
+    )
+    ap.add_argument(
+        "--write",
+        action="store_true",
+        help="COMMIT a statement that changes the database; "
+        "without it a write is refused, never silently lost",
+    )
     ap.add_argument("--self-test", action="store_true")
     a = ap.parse_args()
 
@@ -438,8 +481,11 @@ def main() -> int:
         return guard
 
     if a.sql and a.sql_file:
-        print("memdb: --sql and --sql-file are two sources for one statement; "
-              "pass exactly one.", file=sys.stderr)
+        print(
+            "memdb: --sql and --sql-file are two sources for one statement; "
+            "pass exactly one.",
+            file=sys.stderr,
+        )
         return 2
 
     if a.sql_file:
@@ -450,8 +496,11 @@ def main() -> int:
             return 2
 
     if a.args is not None and not a.name:
-        print("memdb: --args only applies to a stored question. Name one, or "
-              "put the values in the --sql text.", file=sys.stderr)
+        print(
+            "memdb: --args only applies to a stored question. Name one, or "
+            "put the values in the --sql text.",
+            file=sys.stderr,
+        )
         return 2
 
     if a.list:
@@ -459,9 +508,9 @@ def main() -> int:
         # shows them. A caller that cannot see them guesses, and a guessed
         # arity is exactly what the check below refuses.
         rc, rows = _run_query(
-            "SELECT name, question, coalesce(args, '') FROM queries "
-            "ORDER BY name",
-            failed="the queries table could not be read")
+            "SELECT name, question, coalesce(args, '') FROM queries ORDER BY name",
+            failed="the queries table could not be read",
+        )
         if rc != 0:
             return rc
         print(f"memdb: source: {_source_label()}", file=sys.stderr)
@@ -471,19 +520,22 @@ def main() -> int:
     if a.sql:
         writing = is_write(a.sql)
         if writing and not a.write:
-            print("memdb: THIS STATEMENT WRITES and --write was not passed, "
-                  "so nothing was run. Until 2026-09-10 a write here was "
-                  "executed, printed its RETURNING row, and then ROLLED BACK "
-                  "on close, so it looked exactly like a success and changed "
-                  "nothing. Re-run with --write if you mean it.",
-                  file=sys.stderr)
+            print(
+                "memdb: THIS STATEMENT WRITES and --write was not passed, "
+                "so nothing was run. Until 2026-09-10 a write here was "
+                "executed, printed its RETURNING row, and then ROLLED BACK "
+                "on close, so it looked exactly like a success and changed "
+                "nothing. Re-run with --write if you mean it.",
+                file=sys.stderr,
+            )
             return 2
-        rc, rows = _run_query(a.sql, failed="the SQL was refused",
-                              write=writing)
+        rc, rows = _run_query(a.sql, failed="the SQL was refused", write=writing)
         if rc != 0:
             return rc
-        print(f"memdb: source: {_source_label()}"
-              + (" (COMMITTED)" if writing else ""), file=sys.stderr)
+        print(
+            f"memdb: source: {_source_label()}" + (" (COMMITTED)" if writing else ""),
+            file=sys.stderr,
+        )
         print(_render(rows))
         return 0
 
@@ -524,32 +576,68 @@ def _self_test() -> int:
         if not ok:
             fails.append(label)
 
-    want("unreachable has its own exit code, distinct from a missing question",
-         UNREACHABLE == 3 and UNREACHABLE != 1)
+    want(
+        "unreachable has its own exit code, distinct from a missing question",
+        UNREACHABLE == 3 and UNREACHABLE != 1,
+    )
 
     # A SELF-TEST NEVER WRITES TO THE SHARED STORE (2026-10-04). Pure, so no
     # connection is needed. Red-proven by making the function return "".
     shared = {"MEMDB_URL": "postgresql://box.example:5432/aimem"}
     st = ["tool.py", "--self-test"]
-    want("a self-test's INSERT to the shared store is refused",
-         self_test_write_refusal("INSERT INTO facts VALUES (1)", False, st, shared, False) != "")
-    want("so is a write that leads with WITH, like fact.py's supersede",
-         self_test_write_refusal("WITH c AS (UPDATE facts SET v = 1 RETURNING id) "
-                                 "INSERT INTO facts SELECT 1", False, st, shared, False) != "")
-    want("and a write the caller flags with write=True",
-         self_test_write_refusal("CALL p()", True, st, shared, False) != "")
-    want("a self-test may still READ the shared store",
-         self_test_write_refusal("SELECT 1", False, st, shared, False) == "")
-    want("a normal run may write to the shared store",
-         self_test_write_refusal("INSERT INTO facts VALUES (1)", False,
-                                 ["tool.py"], shared, False) == "")
-    want("a self-test may write to a LOOPBACK store, its own throwaway",
-         self_test_write_refusal("INSERT INTO facts VALUES (1)", False, st,
-                                 {"MEMDB_URL": "postgresql://aimem@%s:55432/aimem"
-                                  % ".".join(("127", "0", "0", "1"))},
-                                 False) == "")
-    want("and to the local container chosen with --local",
-         self_test_write_refusal("INSERT INTO facts VALUES (1)", False, st, shared, True) == "")
+    want(
+        "a self-test's INSERT to the shared store is refused",
+        self_test_write_refusal(
+            "INSERT INTO facts VALUES (1)", False, st, shared, False
+        )
+        != "",
+    )
+    want(
+        "so is a write that leads with WITH, like fact.py's supersede",
+        self_test_write_refusal(
+            "WITH c AS (UPDATE facts SET v = 1 RETURNING id) "
+            "INSERT INTO facts SELECT 1",
+            False,
+            st,
+            shared,
+            False,
+        )
+        != "",
+    )
+    want(
+        "and a write the caller flags with write=True",
+        self_test_write_refusal("CALL p()", True, st, shared, False) != "",
+    )
+    want(
+        "a self-test may still READ the shared store",
+        self_test_write_refusal("SELECT 1", False, st, shared, False) == "",
+    )
+    want(
+        "a normal run may write to the shared store",
+        self_test_write_refusal(
+            "INSERT INTO facts VALUES (1)", False, ["tool.py"], shared, False
+        )
+        == "",
+    )
+    want(
+        "a self-test may write to a LOOPBACK store, its own throwaway",
+        self_test_write_refusal(
+            "INSERT INTO facts VALUES (1)",
+            False,
+            st,
+            {
+                "MEMDB_URL": "postgresql://aimem@%s:55432/aimem"
+                % ".".join(("127", "0", "0", "1"))
+            },
+            False,
+        )
+        == "",
+    )
+    want(
+        "and to the local container chosen with --local",
+        self_test_write_refusal("INSERT INTO facts VALUES (1)", False, st, shared, True)
+        == "",
+    )
 
     # Offline by construction: pg8000.connect is stubbed at the driver
     # boundary, so nothing needs a real database or server. The fake serves
@@ -565,7 +653,7 @@ def _self_test() -> int:
     commits: list[bool] = []
 
     class FakeCursor:
-        def __init__(self, conn: "FakeConn") -> None:
+        def __init__(self, conn: FakeConn) -> None:
             self._conn = conn
             self.description = None
             self._rows = []
@@ -603,19 +691,25 @@ def _self_test() -> int:
                 if "commands_for" in args:
                     # A query that DECLARES parameters, so the arity check has
                     # something real to check against.
-                    return [["SELECT form FROM commands WHERE machine = %s "
-                             "OR machine = %s", "machine,fallback"]]
+                    return [
+                        [
+                            "SELECT form FROM commands WHERE machine = %s "
+                            "OR machine = %s",
+                            "machine,fallback",
+                        ]
+                    ]
                 return []
             if "FROM queries ORDER BY name" in sql:
-                return [["commands_for", "which commands apply here",
-                         "machine,fallback"],
-                        ["running", "what is running right now", ""],
-                        ["recent", "recent sessions", ""],
-                        ["lane", "the current lane", ""],
-                        ["errors", "recent failures", ""],
-                        ["checks", "open checks", ""],
-                        ["usage", "cost this week", ""],
-                        ["queue", "the global queue", ""]]
+                return [
+                    ["commands_for", "which commands apply here", "machine,fallback"],
+                    ["running", "what is running right now", ""],
+                    ["recent", "recent sessions", ""],
+                    ["lane", "the current lane", ""],
+                    ["errors", "recent failures", ""],
+                    ["checks", "open checks", ""],
+                    ["usage", "cost this week", ""],
+                    ["queue", "the global queue", ""],
+                ]
             if "FROM commands" in sql:
                 return [["form-for-" + "-".join(str(a) for a in args)]]
             if "FROM sessions" in sql:
@@ -655,39 +749,63 @@ def _self_test() -> int:
 
         rc, out = run_main(["--sql", "SELECT 1"], None)
         want("with MEMDB_URL unset the tool exits 3", rc == 3)
-        want("with MEMDB_URL unset it prints NO rows", "42" not in out and "7" not in out)
-        want("and the message names MEMDB_URL as the thing that is missing",
-             "MEMDB_URL" in out)
-        want("the unset-source message fires before the driver message",
-             "pip install" not in out)
-        want("with MEMDB_URL unset no connection is ever attempted",
-             len(connect_calls) == 0)
+        want(
+            "with MEMDB_URL unset it prints NO rows", "42" not in out and "7" not in out
+        )
+        want(
+            "and the message names MEMDB_URL as the thing that is missing",
+            "MEMDB_URL" in out,
+        )
+        want(
+            "the unset-source message fires before the driver message",
+            "pip install" not in out,
+        )
+        want(
+            "with MEMDB_URL unset no connection is ever attempted",
+            len(connect_calls) == 0,
+        )
 
-        rc, out = run_main(["--sql", "SELECT 1"],
-                           "postgres://u:p@shared-host:5432/aimem")
-        want("a successful answer carries the host it queried",
-             rc == 0 and "shared-host" in out)
-        want("a successful answer carries the database it queried",
-             rc == 0 and "aimem" in out)
+        rc, out = run_main(
+            ["--sql", "SELECT 1"], "postgres://u:p@shared-host:5432/aimem"
+        )
+        want(
+            "a successful answer carries the host it queried",
+            rc == 0 and "shared-host" in out,
+        )
+        want(
+            "a successful answer carries the database it queried",
+            rc == 0 and "aimem" in out,
+        )
 
         pg8000 = None
-        rc, out = run_main(["--sql", "SELECT 1"],
-                           "postgres://u:p@shared-host:5432/aimem")
+        rc, out = run_main(
+            ["--sql", "SELECT 1"], "postgres://u:p@shared-host:5432/aimem"
+        )
         want("with the driver missing the tool exits 3", rc == 3)
-        want("the driver-missing message names the exact install command",
-             "pip install pg8000" in out)
-        want("the driver-missing message is NOT the COULD NOT ASK message",
-             "COULD NOT ASK" not in out)
-        want("with the driver missing no connection is attempted",
-             len(connect_calls) == 0)
+        want(
+            "the driver-missing message names the exact install command",
+            "pip install pg8000" in out,
+        )
+        want(
+            "the driver-missing message is NOT the COULD NOT ASK message",
+            "COULD NOT ASK" not in out,
+        )
+        want(
+            "with the driver missing no connection is attempted",
+            len(connect_calls) == 0,
+        )
         pg8000 = FakeDriver()
 
         rc, out = run_main(["--local", "--sql", "SELECT 42"], None)
         want("--local still works", rc == 0 and "42" in out)
-        want("a local answer says out loud that it is local",
-             "LOCAL" in out and CONTAINER in out and "localhost" in out)
-        want("a local answer never claims to be the shared source",
-             "shared-host" not in out)
+        want(
+            "a local answer says out loud that it is local",
+            "LOCAL" in out and CONTAINER in out and "localhost" in out,
+        )
+        want(
+            "a local answer never claims to be the shared source",
+            "shared-host" not in out,
+        )
 
         _LOCAL = False
         os.environ.pop("MEMDB_URL", None)
@@ -698,36 +816,51 @@ def _self_test() -> int:
         except CouldNotAsk:
             refused = True
         want("_connect with no source refuses instead of guessing", refused)
-        want("_connect refused without touching any host",
-             len(connect_calls) == 0)
+        want("_connect refused without touching any host", len(connect_calls) == 0)
 
-        rc_empty, out_empty = run_main(["--sql", "empty"],
-                                       "postgres://u:p@shared-host:5432/aimem")
+        rc_empty, out_empty = run_main(
+            ["--sql", "empty"], "postgres://u:p@shared-host:5432/aimem"
+        )
         want("an empty result set exits 0, not 3", rc_empty == 0)
-        want("an empty result set never prints COULD NOT ASK",
-             "COULD NOT ASK" not in out_empty)
-        want("empty-because-empty still names its source",
-             "source:" in out_empty and "shared-host" in out_empty)
+        want(
+            "an empty result set never prints COULD NOT ASK",
+            "COULD NOT ASK" not in out_empty,
+        )
+        want(
+            "empty-because-empty still names its source",
+            "source:" in out_empty and "shared-host" in out_empty,
+        )
 
         connect_exc.append(InterfaceError("connection refused"))
-        rc_broken, out_broken = run_main(["--sql", "empty"],
-                                         "postgres://u:p@shared-host:5432/aimem")
-        want("an unreachable server exits 3 with COULD NOT ASK",
-             rc_broken == 3 and "COULD NOT ASK" in out_broken)
-        want("empty-because-broken and empty-because-empty never share a return value",
-             rc_broken == 3 and rc_empty == 0 and rc_broken != rc_empty)
-        want("the unreachable failure is distinct from the driver-missing one",
-             "pip install" not in out_broken)
+        rc_broken, out_broken = run_main(
+            ["--sql", "empty"], "postgres://u:p@shared-host:5432/aimem"
+        )
+        want(
+            "an unreachable server exits 3 with COULD NOT ASK",
+            rc_broken == 3 and "COULD NOT ASK" in out_broken,
+        )
+        want(
+            "empty-because-broken and empty-because-empty never share a return value",
+            rc_broken == 3 and rc_empty == 0 and rc_broken != rc_empty,
+        )
+        want(
+            "the unreachable failure is distinct from the driver-missing one",
+            "pip install" not in out_broken,
+        )
 
-        rc, out = run_main(["--sql", "types"],
-                           "postgres://u:p@shared-host:5432/aimem")
-        want("rows come back as typed values, not parsed text",
-             rc == 0 and "42\t3.5\tTrue" in out)
+        rc, out = run_main(["--sql", "types"], "postgres://u:p@shared-host:5432/aimem")
+        want(
+            "rows come back as typed values, not parsed text",
+            rc == 0 and "42\t3.5\tTrue" in out,
+        )
 
-        rc, out = run_main(["--sql", "roundtrip"],
-                           "postgres://u:p@shared-host:5432/aimem")
-        want("a value with a pipe, a tab and a newline survives a round trip intact",
-             rc == 0 and "a|b\tc\nd" in out)
+        rc, out = run_main(
+            ["--sql", "roundtrip"], "postgres://u:p@shared-host:5432/aimem"
+        )
+        want(
+            "a value with a pipe, a tab and a newline survives a round trip intact",
+            rc == 0 and "a|b\tc\nd" in out,
+        )
 
         # THE 2026-09-10 SILENT-ROLLBACK REGRESSION. pg8000 does not
         # autocommit, so `conn.close()` discarded every statement while the
@@ -737,50 +870,70 @@ def _self_test() -> int:
         # suite could not tell the two worlds apart.
         commits.clear()
         run_main(["--sql", "empty"], "postgres://u:p@shared-host:5432/aimem")
-        want("every statement is COMMITTED, so nothing is silently rolled back",
-             len(commits) == 1)
+        want(
+            "every statement is COMMITTED, so nothing is silently rolled back",
+            len(commits) == 1,
+        )
 
         # And the intent gate: a real write needs --write, and is refused
         # rather than executed-then-discarded.
-        rc_nw, out_nw = run_main(["--sql", "insert into facts values (1)"],
-                                 "postgres://u:p@shared-host:5432/aimem")
-        want("a write without --write is REFUSED, not silently lost",
-             rc_nw == 2 and "nothing was run" in out_nw)
-        want("is_write knows a write from a read",
-             is_write("INSERT INTO t VALUES (1)")
-             and is_write("  -- c\n update t set a=1")
-             and not is_write("select 1")
-             and not is_write("WITH x AS (select 1) select * from x"))
+        rc_nw, out_nw = run_main(
+            ["--sql", "insert into facts values (1)"],
+            "postgres://u:p@shared-host:5432/aimem",
+        )
+        want(
+            "a write without --write is REFUSED, not silently lost",
+            rc_nw == 2 and "nothing was run" in out_nw,
+        )
+        want(
+            "is_write knows a write from a read",
+            is_write("INSERT INTO t VALUES (1)")
+            and is_write("  -- c\n update t set a=1")
+            and not is_write("select 1")
+            and not is_write("WITH x AS (select 1) select * from x"),
+        )
         # Every db/ migration opens with BEGIN. Measured 2026-09-23: applying
         # db/015 printed no (COMMITTED) and needed no --write, so the intent
         # gate was blind to exactly the files that change the schema.
-        want("a migration that opens with BEGIN is a write",
-             is_write("-- header\nBEGIN;\nCREATE TABLE t (a int);\nCOMMIT;"))
+        want(
+            "a migration that opens with BEGIN is a write",
+            is_write("-- header\nBEGIN;\nCREATE TABLE t (a int);\nCOMMIT;"),
+        )
 
-        rc, out = run_main(["running"],
-                           "postgres://u:p@shared-host:5432/aimem")
-        want("a stored question runs against the shared source and names it",
-             rc == 0 and "42" in out and "shared-host" in out)
+        rc, out = run_main(["running"], "postgres://u:p@shared-host:5432/aimem")
+        want(
+            "a stored question runs against the shared source and names it",
+            rc == 0 and "42" in out and "shared-host" in out,
+        )
 
-        rc, out = run_main(["nope"],
-                           "postgres://u:p@shared-host:5432/aimem")
+        rc, out = run_main(["nope"], "postgres://u:p@shared-host:5432/aimem")
         want("a missing question exits 1, not 3", rc == 1)
-        want("a lookup miss re-checks the connection before blaming the name",
-             "no stored question" in out)
+        want(
+            "a lookup miss re-checks the connection before blaming the name",
+            "no stored question" in out,
+        )
 
         connect_exc.append(InterfaceError("connection refused"))
-        rc, out = run_main(["nope"],
-                           "postgres://u:p@shared-host:5432/aimem")
-        want("a missing question with an unreachable server is COULD NOT ASK, "
-             "not 'no such question'", rc == 3 and "COULD NOT ASK" in out)
+        rc, out = run_main(["nope"], "postgres://u:p@shared-host:5432/aimem")
+        want(
+            "a missing question with an unreachable server is COULD NOT ASK, "
+            "not 'no such question'",
+            rc == 3 and "COULD NOT ASK" in out,
+        )
 
-        rc, out = run_main(["--list"],
-                           "postgres://u:p@shared-host:5432/aimem")
-        want("--list names every stored question and its source",
-             rc == 0 and "running" in out and "queue" in out
-             and "source:" in out and "shared-host" in out)
-        want("--list says which parameters a question takes",
-             rc == 0 and "machine,fallback" in out)
+        rc, out = run_main(["--list"], "postgres://u:p@shared-host:5432/aimem")
+        want(
+            "--list names every stored question and its source",
+            rc == 0
+            and "running" in out
+            and "queue" in out
+            and "source:" in out
+            and "shared-host" in out,
+        )
+        want(
+            "--list says which parameters a question takes",
+            rc == 0 and "machine,fallback" in out,
+        )
 
         # --- PARAMETERISED STORED QUERIES (order 100) --------------------
         # A stored query that cannot take arguments can only ever answer one
@@ -789,21 +942,24 @@ def _self_test() -> int:
         url = "postgres://u:p@shared-host:5432/aimem"
 
         rc, out = run_main(["commands_for", "--args", "pc,any"], url)
-        want("a stored query RECEIVES its --args, in order",
-             rc == 0 and "form-for-pc-any" in out)
+        want(
+            "a stored query RECEIVES its --args, in order",
+            rc == 0 and "form-for-pc-any" in out,
+        )
 
         rc, out = run_main(["commands_for", "--args", "mac,any"], url)
-        want("different --args reach the query, so one question answers many",
-             rc == 0 and "form-for-mac-any" in out)
+        want(
+            "different --args reach the query, so one question answers many",
+            rc == 0 and "form-for-mac-any" in out,
+        )
 
         rc, out = run_main(["commands_for"], url)
-        want("a query that DECLARES parameters refuses to run without them",
-             rc == 2)
-        want("the arity refusal NAMES the parameters the query declares",
-             "machine,fallback" in out or
-             ("machine" in out and "fallback" in out))
-        want("the arity refusal prints no rows",
-             "form-for-" not in out)
+        want("a query that DECLARES parameters refuses to run without them", rc == 2)
+        want(
+            "the arity refusal NAMES the parameters the query declares",
+            "machine,fallback" in out or ("machine" in out and "fallback" in out),
+        )
+        want("the arity refusal prints no rows", "form-for-" not in out)
 
         rc, out = run_main(["commands_for", "--args", "pc"], url)
         want("too FEW parameters is refused, not padded", rc == 2)
@@ -817,12 +973,14 @@ def _self_test() -> int:
         rc, out = run_main(["--sql", "SELECT 1", "--args", "pc"], url)
         want("--args on ad hoc SQL is refused rather than ignored", rc == 2)
 
-        want("split_args turns nothing into NO parameters, never one empty one",
-             split_args(None) == () and split_args("") == ()
-             and split_args("  ") == ())
-        want("split_args keeps the order it was given",
-             split_args("pc,<owner>/ExampleProject")
-             == ("pc", "<owner>/ExampleProject"))
+        want(
+            "split_args turns nothing into NO parameters, never one empty one",
+            split_args(None) == () and split_args("") == () and split_args("  ") == (),
+        )
+        want(
+            "split_args keeps the order it was given",
+            split_args("pc,<owner>/ExampleProject") == ("pc", "<owner>/ExampleProject"),
+        )
 
         # An unreachable store must reach an in-process caller as an
         # EXCEPTION, never as an empty list: new-order.py branches on this to
@@ -834,34 +992,42 @@ def _self_test() -> int:
             stored_query("commands_for", ("pc", "any"))
         except CouldNotAsk:
             raised = "CouldNotAsk"
-        except Exception as exc:                      # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
             raised = type(exc).__name__
-        want("stored_query RAISES on an unreachable store, never returns []",
-             raised == "CouldNotAsk")
+        want(
+            "stored_query RAISES on an unreachable store, never returns []",
+            raised == "CouldNotAsk",
+        )
 
         rows = stored_query("commands_for", ("pc", "any"))
-        want("stored_query returns typed ROWS, so no caller parses printed text",
-             rows == [["form-for-pc-any"]])
+        want(
+            "stored_query returns typed ROWS, so no caller parses printed text",
+            rows == [["form-for-pc-any"]],
+        )
 
         raised = ""
         try:
             stored_query("commands_for", ("pc",))
         except ArgMismatch:
             raised = "ArgMismatch"
-        except Exception as exc:                      # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
             raised = type(exc).__name__
-        want("a misuse raises ArgMismatch, distinct from an unreachable store",
-             raised == "ArgMismatch")
+        want(
+            "a misuse raises ArgMismatch, distinct from an unreachable store",
+            raised == "ArgMismatch",
+        )
 
         raised = ""
         try:
             stored_query("nope", ())
         except NoSuchQuestion:
             raised = "NoSuchQuestion"
-        except Exception as exc:                      # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
             raised = type(exc).__name__
-        want("a wrong NAME raises NoSuchQuestion, distinct from both",
-             raised == "NoSuchQuestion")
+        want(
+            "a wrong NAME raises NoSuchQuestion, distinct from both",
+            raised == "NoSuchQuestion",
+        )
 
         os.environ.pop("MEMDB_URL", None)
         raised = ""
@@ -869,34 +1035,35 @@ def _self_test() -> int:
             stored_query("commands_for", ("pc", "any"))
         except CouldNotAsk:
             raised = "CouldNotAsk"
-        except Exception as exc:                      # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
             raised = type(exc).__name__
-        want("stored_query with no source configured is COULD NOT ASK, "
-             "not an empty answer", raised == "CouldNotAsk")
+        want(
+            "stored_query with no source configured is COULD NOT ASK, "
+            "not an empty answer",
+            raised == "CouldNotAsk",
+        )
 
         # --sql-file: SQL never passes through a shell argument again.
         import tempfile
+
         holder = tempfile.mkdtemp(prefix="memdb-selftest-")
         try:
             sqlf = Path(holder) / "stmt.sql"
             sqlf.write_text("SELECT 42\n", encoding="utf-8")
             rc, out = run_main(["--sql-file", str(sqlf)], url)
-            want("--sql-file runs the statement in the file",
-                 rc == 0 and "42" in out)
-            rc, out = run_main(["--sql", "SELECT 1", "--sql-file", str(sqlf)],
-                               url)
-            want("--sql and --sql-file together are refused, not merged",
-                 rc == 2)
-            rc, out = run_main(["--sql-file", str(Path(holder) / "gone.sql")],
-                               url)
+            want("--sql-file runs the statement in the file", rc == 0 and "42" in out)
+            rc, out = run_main(["--sql", "SELECT 1", "--sql-file", str(sqlf)], url)
+            want("--sql and --sql-file together are refused, not merged", rc == 2)
+            rc, out = run_main(["--sql-file", str(Path(holder) / "gone.sql")], url)
             want("a missing --sql-file is refused and runs nothing", rc == 2)
         finally:
             import shutil
+
             shutil.rmtree(holder, ignore_errors=True)
     finally:
         _LOCAL = False
         pg8000 = real_pg8000
-        os.environ = real_environ
+        os.environ = real_environ  # noqa: B003
         sys.argv = real_argv
 
     print(f"\npassed: {len(fails)} failure(s)")

@@ -22,9 +22,8 @@ from __future__ import annotations
 
 import argparse
 import subprocess
-from pathlib import Path
 import sys
-from typing import List, Dict, Tuple
+from pathlib import Path
 
 
 def repo_root() -> Path:
@@ -32,9 +31,11 @@ def repo_root() -> Path:
     return Path(__file__).resolve().parent.parent
 
 
-def git_cmd(repo: Path, args: List[str]) -> subprocess.CompletedProcess:
+def git_cmd(repo: Path, args: list[str]) -> subprocess.CompletedProcess:
     cmd = ["git", "-C", str(repo)] + args
-    return subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    return subprocess.run(  # noqa: UP022
+        cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+    )
 
 
 def last_commit_date(repo: Path, branch: str) -> str:
@@ -44,7 +45,7 @@ def last_commit_date(repo: Path, branch: str) -> str:
     return "unknown"
 
 
-def branches_list(repo: Path) -> List[str]:
+def branches_list(repo: Path) -> list[str]:
     res = git_cmd(repo, ["for-each-ref", "--format=%(refname:short)", "refs/heads/"])
     if res.returncode != 0:
         return []
@@ -59,10 +60,10 @@ def current_branch(repo: Path) -> str:
     return res.stdout.strip()
 
 
-def classify_branch(repo: Path, b: str, base: str) -> Tuple[str, Dict]:
+def classify_branch(repo: Path, b: str, base: str) -> tuple[str, dict]:
     # Returns (category, data)
     # category in {"MERGED", "HOLDS WORK", "UNREADABLE"}
-    data: Dict = {}
+    data: dict = {}
     # Try to read commits that are in branch but not in the selected base.
     res = git_cmd(repo, ["log", "--oneline", f"{base}..{b}"])
     if res.returncode != 0:
@@ -106,9 +107,11 @@ def main_default(base_branch: str = "main", skip_branches=None) -> int:
     hold_count = 0
 
     # Print MERGED branches
-    merged: List[Tuple[str, Dict]] = []
-    holds: List[Tuple[str, Dict]] = []
-    unreadable: List[Tuple[str, Dict]] = []  # not used for summary, but kept for completeness
+    merged: list[tuple[str, dict]] = []
+    holds: list[tuple[str, dict]] = []
+    unreadable: list[
+        tuple[str, dict]
+    ] = []  # not used for summary, but kept for completeness
 
     names = branches_list(repo)
     for b in names:
@@ -168,13 +171,21 @@ def self_test() -> int:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="branch-litter")
     ap.add_argument("--self-test", action="store_true", help="run internal self-test")
-    ap.add_argument("--base", default="main", help="base branch to compare against (default: main)")
-    ap.add_argument("--skip-branch", action="append", default=[],
-                    help="additional protected branch to omit; repeat as needed")
+    ap.add_argument(
+        "--base", default="main", help="base branch to compare against (default: main)"
+    )
+    ap.add_argument(
+        "--skip-branch",
+        action="append",
+        default=[],
+        help="additional protected branch to omit; repeat as needed",
+    )
     args = ap.parse_args(argv)
 
-    if getattr(args, "self_test", False) or getattr(args, "self-test", False) or (
-        len(sys.argv) > 1 and sys.argv[1] == "--self-test"
+    if (
+        getattr(args, "self_test", False)
+        or getattr(args, "self-test", False)
+        or (len(sys.argv) > 1 and sys.argv[1] == "--self-test")
     ):
         return self_test()
 

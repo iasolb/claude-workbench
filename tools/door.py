@@ -63,8 +63,11 @@ def body_for(verb: str, argument: str | None, text: str | None = None) -> dict:
 
 
 def exit_code_for(answer: dict) -> int:
-    if (answer.get("refused") or answer.get("requested") is False
-            or answer.get("mail_requested") is False):
+    if (
+        answer.get("refused")
+        or answer.get("requested") is False
+        or answer.get("mail_requested") is False
+    ):
         return 1
     return 1 if answer.get("pc") in ("unreachable", "unknown") else 0
 
@@ -72,8 +75,12 @@ def exit_code_for(answer: dict) -> int:
 def summarise_view(view: dict) -> str:
     slots = view.get("slots", {})
     lines = [f"slots: {slots.get('busy', '?')} of {slots.get('total', '?')} busy"]
-    for key, label in (("inflight", "running"), ("waiting", "waiting"),
-                       ("claimed_but_no_driver", "claimed, no driver"), ("blocked", "blocked")):
+    for key, label in (
+        ("inflight", "running"),
+        ("waiting", "waiting"),
+        ("claimed_but_no_driver", "claimed, no driver"),
+        ("blocked", "blocked"),
+    ):
         rows = view.get(key) or []
         lines.append(f"{label}: {len(rows)}")
         for row in rows[:8]:
@@ -85,8 +92,11 @@ def summarise_view(view: dict) -> str:
 
 def call(body: dict, credential: str) -> tuple[int, dict | str]:
     request = urllib.request.Request(
-        DOOR_URL, data=json.dumps(body).encode("utf-8"), method="POST",
-        headers={"Content-Type": "application/json", "X-Order-Token": credential})
+        DOOR_URL,
+        data=json.dumps(body).encode("utf-8"),
+        method="POST",
+        headers={"Content-Type": "application/json", "X-Order-Token": credential},
+    )
     try:
         with urllib.request.urlopen(request, timeout=40) as response:
             raw, status = response.read().decode("utf-8", "replace"), response.status
@@ -113,9 +123,14 @@ def self_test() -> int:
         if not condition:
             failures.append(label)
 
-    want("start includes its job identifier", body_for("start", "job-a") ==
-         {"verb": "start", "job": "job-a"})
-    want("queue uses the service request shape", body_for("queue", "a task") == {"name": "a task"})
+    want(
+        "start includes its job identifier",
+        body_for("start", "job-a") == {"verb": "start", "job": "job-a"},
+    )
+    want(
+        "queue uses the service request shape",
+        body_for("queue", "a task") == {"name": "a task"},
+    )
     want("view needs no argument", body_for("view", None) == {"verb": "view"})
     try:
         body_for("start", None)
@@ -125,21 +140,36 @@ def self_test() -> int:
     want("refusals exit nonzero", exit_code_for({"refused": True}) == 1)
     want("unreachable service exits nonzero", exit_code_for({"pc": "unreachable"}) == 1)
     want("accepted request exits zero", exit_code_for({"requested": True}) == 0)
-    want("mail sends subject and body", body_for("mail", "Update", "Details") ==
-         {"verb": "mail", "subject": "Update", "text": "Details"})
+    want(
+        "mail sends subject and body",
+        body_for("mail", "Update", "Details")
+        == {"verb": "mail", "subject": "Update", "text": "Details"},
+    )
     for value in (None, "", " \n"):
         try:
             body_for("mail", "Update", value)
             want("empty mail body is refused", False)
         except ValueError:
             want("empty mail body is refused", True)
-    want("mail status needs no argument", body_for("mail-status", None) == {"verb": "mail-status"})
+    want(
+        "mail status needs no argument",
+        body_for("mail-status", None) == {"verb": "mail-status"},
+    )
     want("unrecorded mail exits nonzero", exit_code_for({"mail_requested": False}) == 1)
-    summary = summarise_view({"slots": {"busy": 1, "total": 4},
-                              "inflight": [["run", "job", "lane"]], "waiting": [],
-                              "blocked": [["job", "blocked", "reason"]]})
-    want("view summary counts returned state", "1 of 4 busy" in summary and
-         "running: 1" in summary and "blocked: 1" in summary)
+    summary = summarise_view(
+        {
+            "slots": {"busy": 1, "total": 4},
+            "inflight": [["run", "job", "lane"]],
+            "waiting": [],
+            "blocked": [["job", "blocked", "reason"]],
+        }
+    )
+    want(
+        "view summary counts returned state",
+        "1 of 4 busy" in summary
+        and "running: 1" in summary
+        and "blocked: 1" in summary,
+    )
     print(f"door self-test: {checks - len(failures)}/{checks} checks passed")
     for failure in failures:
         print(f"FAIL: {failure}")
@@ -158,7 +188,11 @@ def main(argv: list[str]) -> int:
     text = None
     if verb == "mail" and len(argv) > 2:
         try:
-            text = sys.stdin.read() if argv[2] == "-" else Path(argv[2]).read_text(encoding="utf-8")
+            text = (
+                sys.stdin.read()
+                if argv[2] == "-"
+                else Path(argv[2]).read_text(encoding="utf-8")
+            )
         except OSError as exc:
             print(f"door: could not read body: {exc}", file=sys.stderr)
             return 2
@@ -169,11 +203,17 @@ def main(argv: list[str]) -> int:
         return 2
     credential = token()
     if not credential:
-        print("door: no token; set ORDER_TOKEN or create the configured token file", file=sys.stderr)
+        print(
+            "door: no token; set ORDER_TOKEN or create the configured token file",
+            file=sys.stderr,
+        )
         return 3
     status, answer = call(body, credential)
     if status != 200 or not isinstance(answer, dict):
-        print(f"door: service could not be queried (HTTP {status}): {answer}", file=sys.stderr)
+        print(
+            f"door: service could not be queried (HTTP {status}): {answer}",
+            file=sys.stderr,
+        )
         return 3
     if verb == "view" and "view" in answer:
         print(summarise_view(answer["view"]))

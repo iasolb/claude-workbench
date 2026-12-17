@@ -29,13 +29,15 @@ import re
 import subprocess
 import sys
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
 
 SSH_OPTS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=15"]
 KEY = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 REMOTE_PATH = re.compile(r"^/[A-Za-z0-9_./+-]+$")
-ASSIGN = re.compile(r"^\s*(?:export\s+)?(?P<key>[A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?P<value>.*?)\s*$")
+ASSIGN = re.compile(
+    r"^\s*(?:export\s+)?(?P<key>[A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?P<value>.*?)\s*$"
+)
 QUOTED = re.compile(r"""^(?P<quote>[\"'])(?P<inner>.*)(?P=quote)(?:\s+#.*)?$""")
 BARE_VALUE = re.compile(r"^[A-Za-z0-9_./:+=,-]*$")
 LOCAL_NAMES = (".env", ".env.local")
@@ -50,22 +52,32 @@ def hosts() -> dict[str, str]:
     except json.JSONDecodeError as exc:
         raise ValueError(f"ENV_KEY_HOSTS must be a JSON object: {exc}") from exc
     if not isinstance(parsed, dict) or not all(
-            isinstance(key, str) and isinstance(value, str) and key and value
-            for key, value in parsed.items()):
+        isinstance(key, str) and isinstance(value, str) and key and value
+        for key, value in parsed.items()
+    ):
         raise ValueError("ENV_KEY_HOSTS must map non-empty aliases to SSH targets")
     return parsed
 
 
 def local_roots() -> tuple[Path, ...]:
     raw = os.environ.get("ENV_KEY_LOCAL_ROOTS")
-    values = raw.split(os.pathsep) if raw else [
-        str(Path.home() / "projects"), str(Path.home() / "Documents")]
+    values = (
+        raw.split(os.pathsep)
+        if raw
+        else [str(Path.home() / "projects"), str(Path.home() / "Documents")]
+    )
     return tuple(Path(value).expanduser().resolve() for value in values if value)
 
 
 def run(command: list[str]) -> subprocess.CompletedProcess:
-    return subprocess.run(command, capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=120)
+    return subprocess.run(
+        command,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=120,
+    )
 
 
 def say(message: str) -> None:
@@ -80,7 +92,11 @@ def parse_value(raw: str) -> str:
     match = QUOTED.match(raw)
     if match:
         inner = match["inner"]
-        return inner.replace('\\"', '"').replace("\\\\", "\\") if match["quote"] == '"' else inner
+        return (
+            inner.replace('\\"', '"').replace("\\\\", "\\")
+            if match["quote"] == '"'
+            else inner
+        )
     return re.split(r"\s+#", raw, maxsplit=1)[0].strip()
 
 
@@ -106,10 +122,17 @@ def render_line(key: str, value: str) -> str:
 def merged(text: str, key: str, value: str) -> tuple[str, str, int | None]:
     newline = "\r\n" if "\r\n" in text else "\n"
     lines = text.splitlines()
-    hits = [index for index, line in enumerate(lines)
-            if (match := ASSIGN.match(line)) and match["key"] == key]
+    hits = [
+        index
+        for index, line in enumerate(lines)
+        if (match := ASSIGN.match(line)) and match["key"] == key
+    ]
     if not hits:
-        return newline.join(lines + [render_line(key, value)]) + newline, "appended", None
+        return (
+            newline.join(lines + [render_line(key, value)]) + newline,
+            "appended",
+            None,
+        )
     old = parse_value(ASSIGN.match(lines[hits[-1]])["value"])
     if len(hits) == 1 and old == value:
         return text, "unchanged", len(old)
@@ -128,8 +151,10 @@ def local_refusal(local: Path, roots: tuple[Path, ...]) -> str | None:
     if not any(resolved_path.is_relative_to(root) for root in resolved_roots):
         return f"{path} is outside configured local roots: {', '.join(map(str, resolved_roots))}"
     if path.parent.is_dir():
-        result = subprocess.run(["git", "-C", str(path.parent), "check-ignore", "-q", path.name],
-                                capture_output=True)
+        result = subprocess.run(
+            ["git", "-C", str(path.parent), "check-ignore", "-q", path.name],
+            capture_output=True,
+        )
         if result.returncode == 1:
             return f"{path} is not ignored by git, so a secret could be committed"
     return None
@@ -143,13 +168,23 @@ def remote_refusal(host: str, path: str, configured: dict[str, str]) -> str | No
     return None
 
 
-def find_command(key: str, host: str, under: str, configured: dict[str, str]) -> list[str]:
-    return ["ssh", *SSH_OPTS, configured[host],
-            f"grep -rlsIw '--include=.env*' -e {key} {under}"]
+def find_command(
+    key: str, host: str, under: str, configured: dict[str, str]
+) -> list[str]:
+    return [
+        "ssh",
+        *SSH_OPTS,
+        configured[host],
+        f"grep -rlsIw '--include=.env*' -e {key} {under}",
+    ]
 
 
-def find(key: str, target: str, runner: Runner = run,
-         configured: dict[str, str] | None = None) -> int:
+def find(
+    key: str,
+    target: str,
+    runner: Runner = run,
+    configured: dict[str, str] | None = None,
+) -> int:
     configured = hosts() if configured is None else configured
     host, _, under = target.partition(":")
     why = None if KEY.fullmatch(key) else f"{key!r} is not a key name"
@@ -173,21 +208,33 @@ def find(key: str, target: str, runner: Runner = run,
     return 1
 
 
-def merge(key: str, source: str, local: Path, runner: Runner = run,
-          scratch: str | None = None, roots: tuple[Path, ...] | None = None,
-          configured: dict[str, str] | None = None) -> int:
+def merge(
+    key: str,
+    source: str,
+    local: Path,
+    runner: Runner = run,
+    scratch: str | None = None,
+    roots: tuple[Path, ...] | None = None,
+    configured: dict[str, str] | None = None,
+) -> int:
     configured = hosts() if configured is None else configured
     roots = local_roots() if roots is None else roots
     host, _, remote_path = source.partition(":")
     why = None if KEY.fullmatch(key) else f"{key!r} is not a key name"
-    why = why or remote_refusal(host, remote_path, configured) or local_refusal(local, roots)
+    why = (
+        why
+        or remote_refusal(host, remote_path, configured)
+        or local_refusal(local, roots)
+    )
     if why:
         say(f"REFUSED, {why}")
         return 2
     say(f"copying from configured host alias {host}")
     with tempfile.TemporaryDirectory(prefix="env-key-", dir=scratch) as temp:
         copy = Path(temp) / "remote.env"
-        result = runner(["scp", *SSH_OPTS, "-q", f"{configured[host]}:{remote_path}", str(copy)])
+        result = runner(
+            ["scp", *SSH_OPTS, "-q", f"{configured[host]}:{remote_path}", str(copy)]
+        )
         if result.returncode != 0 or not copy.is_file():
             say(f"remote copy failed (exit {result.returncode}): {tail(result.stderr)}")
             code = 1
@@ -214,7 +261,9 @@ def _write(key: str, value: str | None, hits: int, source: str, local: Path) -> 
         return 0
     with open(local, "w", encoding="utf-8", newline="") as stream:
         stream.write(text)
-    suffix = f" (old value was {old_length} characters)" if old_length is not None else ""
+    suffix = (
+        f" (old value was {old_length} characters)" if old_length is not None else ""
+    )
     say(f"{local} {result}{suffix}")
     return 0
 
@@ -244,7 +293,9 @@ def self_test() -> int:
         scratch = root / "scratch"
         scratch.mkdir()
         remote = root / "source.env"
-        remote.write_text(f"SAMPLE_KEY = {sentinel}\nOTHER_KEY=private-value\n", encoding="utf-8")
+        remote.write_text(
+            f"SAMPLE_KEY = {sentinel}\nOTHER_KEY=private-value\n", encoding="utf-8"
+        )
         local = project / ".env"
         alias_map = {"sample": "configured-host"}
 
@@ -252,50 +303,122 @@ def self_test() -> int:
             def runner(command: list[str]) -> subprocess.CompletedProcess:
                 if source is not None and returncode == 0:
                     Path(command[-1]).write_bytes(source.read_bytes())
-                return subprocess.CompletedProcess(command, returncode, "", "" if returncode == 0 else "copy failed")
+                return subprocess.CompletedProcess(
+                    command, returncode, "", "" if returncode == 0 else "copy failed"
+                )
+
             return runner
 
-        def do(key: str = "SAMPLE_KEY", source: str = "sample:/workspace/.env",
-               destination: Path = local, runner: Runner | None = None) -> int:
-            return quiet(lambda: merge(key, source, destination, runner or runner_for(remote),
-                                       str(scratch), (local_root,), alias_map))
+        def do(
+            key: str = "SAMPLE_KEY",
+            source: str = "sample:/workspace/.env",
+            destination: Path = local,
+            runner: Runner | None = None,
+        ) -> int:
+            return quiet(
+                lambda: merge(
+                    key,
+                    source,
+                    destination,
+                    runner or runner_for(remote),
+                    str(scratch),
+                    (local_root,),
+                    alias_map,
+                )
+            )
 
-        want("one value is written to a new ignored file", do() == 0 and local.read_text() == f"SAMPLE_KEY={sentinel}\n")
+        want(
+            "one value is written to a new ignored file",
+            do() == 0 and local.read_text() == f"SAMPLE_KEY={sentinel}\n",
+        )
         want("other remote values are not copied", "OTHER_KEY" not in local.read_text())
-        want("the report includes a length", f"{len(sentinel)} characters" in printed[-1])
-        want("the temporary file is removed", "temporary copy deleted" in printed[-1] and not any(scratch.iterdir()))
+        want(
+            "the report includes a length", f"{len(sentinel)} characters" in printed[-1]
+        )
+        want(
+            "the temporary file is removed",
+            "temporary copy deleted" in printed[-1] and not any(scratch.iterdir()),
+        )
         prior = local.read_bytes()
-        want("an identical second run changes nothing", do() == 0 and local.read_bytes() == prior)
+        want(
+            "an identical second run changes nothing",
+            do() == 0 and local.read_bytes() == prior,
+        )
         local.write_bytes(b"KEEP=1\r\nexport SAMPLE_KEY=old\r\nSAMPLE_KEY=older\r\n")
-        want("duplicate settings collapse to one replacement", do() == 0 and
-             local.read_bytes() == f"KEEP=1\r\nSAMPLE_KEY={sentinel}\r\n".encode())
-        want("quoted and unquoted values parse", read_key(b'K="a b"\n', "K")[0] == "a b" and
-             read_key(b"K=v # note\n", "K")[0] == "v")
+        want(
+            "duplicate settings collapse to one replacement",
+            do() == 0
+            and local.read_bytes() == f"KEEP=1\r\nSAMPLE_KEY={sentinel}\r\n".encode(),
+        )
+        want(
+            "quoted and unquoted values parse",
+            read_key(b'K="a b"\n', "K")[0] == "a b"
+            and read_key(b"K=v # note\n", "K")[0] == "v",
+        )
         want("missing setting is reported distinctly", do(key="MISSING") == 3)
         want("unknown host alias is refused", do(source="unknown:/file") == 2)
         want("unsafe remote path is refused", do(source="sample:/a/../b") == 2)
-        want("non-env local target is refused", do(destination=project / ".env.example") == 2)
+        want(
+            "non-env local target is refused",
+            do(destination=project / ".env.example") == 2,
+        )
         outside = local_root / "outside"
         outside.mkdir()
         subprocess.run(["git", "-C", str(outside), "init", "-q"], check=True)
         want("unignored local file is refused", do(destination=outside / ".env") == 2)
         (outside / ".gitignore").write_text(".env\n", encoding="utf-8")
-        want("git-ignored local file is accepted", do(destination=outside / ".env") == 0)
+        want(
+            "git-ignored local file is accepted", do(destination=outside / ".env") == 0
+        )
 
         def find_runner(result: subprocess.CompletedProcess) -> Runner:
             return lambda command: result
 
-        want("find returns paths, not file contents",
-             quiet(lambda: find("SAMPLE_KEY", "sample:/workspace",
-                                find_runner(subprocess.CompletedProcess([], 0, "/workspace/app/.env\n", "")),
-                                alias_map)) == 0 and "/workspace/app/.env" in printed[-1])
-        want("a clean no-match is exit 3", quiet(lambda: find(
-            "SAMPLE_KEY", "sample:/workspace", find_runner(
-                subprocess.CompletedProcess([], 1, "", "")), alias_map)) == 3)
-        want("a failed remote search is not reported as no match", quiet(lambda: find(
-            "SAMPLE_KEY", "sample:/workspace", find_runner(
-                subprocess.CompletedProcess([], 1, "", "remote failure")), alias_map)) == 1)
-    want("the secret value never appears in output", not any(sentinel in text for text in printed))
+        want(
+            "find returns paths, not file contents",
+            quiet(
+                lambda: find(
+                    "SAMPLE_KEY",
+                    "sample:/workspace",
+                    find_runner(
+                        subprocess.CompletedProcess([], 0, "/workspace/app/.env\n", "")
+                    ),
+                    alias_map,
+                )
+            )
+            == 0
+            and "/workspace/app/.env" in printed[-1],
+        )
+        want(
+            "a clean no-match is exit 3",
+            quiet(
+                lambda: find(
+                    "SAMPLE_KEY",
+                    "sample:/workspace",
+                    find_runner(subprocess.CompletedProcess([], 1, "", "")),
+                    alias_map,
+                )
+            )
+            == 3,
+        )
+        want(
+            "a failed remote search is not reported as no match",
+            quiet(
+                lambda: find(
+                    "SAMPLE_KEY",
+                    "sample:/workspace",
+                    find_runner(
+                        subprocess.CompletedProcess([], 1, "", "remote failure")
+                    ),
+                    alias_map,
+                )
+            )
+            == 1,
+        )
+    want(
+        "the secret value never appears in output",
+        not any(sentinel in text for text in printed),
+    )
     print(f"env-key self-test: {checks[1]}/{checks[0]} checks passed")
     return 0 if checks[0] == checks[1] else 1
 
@@ -325,8 +448,13 @@ def main(argv: list[str] | None = None) -> int:
         return find(args.key, args.under, configured=configured)
     if not (args.source and args.into):
         parser.error("merge needs --from alias:path and --into local-file")
-    return merge(args.key, args.source, Path(args.into).expanduser(), scratch=args.scratch,
-                 configured=configured)
+    return merge(
+        args.key,
+        args.source,
+        Path(args.into).expanduser(),
+        scratch=args.scratch,
+        configured=configured,
+    )
 
 
 if __name__ == "__main__":
