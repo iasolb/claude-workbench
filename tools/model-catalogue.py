@@ -13,6 +13,7 @@ FAILING TO READ THE CATALOGUE IS NOT "NOTHING IS WRONG". A network error exits
 success must never look alike. That is the single most-broken rule in this repo
 and this tool is one network call away from breaking it.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -44,7 +45,8 @@ ID_SHAPE = re.compile(r"^[a-z][a-z0-9.]*(?:-[a-z0-9.]+)+$")
 # A backticked token ending in a file extension is a PATH, not a model. Without
 # this, `n8n-deploy.py` and `operating-model-v3.md` are reported as dead ids.
 NOT_AN_ID = re.compile(
-    r"\.(py|md|sh|ps1|psm1|json|jsonc|csv|toon|tsv|ya?ml|txt|sql|toml|ini|log)$")
+    r"\.(py|md|sh|ps1|psm1|json|jsonc|csv|toon|tsv|ya?ml|txt|sql|toml|ini|log)$"
+)
 
 EXIT_OK, EXIT_DEAD_ID, EXIT_UNREADABLE = 0, 1, 2
 
@@ -105,8 +107,11 @@ def doc_models(repo: str = REPO, docs=ROSTER_DOCS):
             continue
         for token in re.findall(r"`([^`\n]+)`", text):
             tok = strip_provider(token)
-            if (ID_SHAPE.match(tok) and any(c.isdigit() for c in tok)
-                    and not NOT_AN_ID.search(tok)):
+            if (
+                ID_SHAPE.match(tok)
+                and any(c.isdigit() for c in tok)
+                and not NOT_AN_ID.search(tok)
+            ):
                 found.setdefault(tok, set()).add(rel)
     return {k: sorted(v) for k, v in found.items()}
 
@@ -122,26 +127,38 @@ def report(live, ordered, documented, out=sys.stdout) -> int:
     print(f"catalogue: {len(live)} ids at {CATALOGUE_URL}", file=out)
 
     if dead_orders:
-        print("\nERROR: an ORDER names an id the catalogue does not serve. "
-              "Launching it will fail:", file=out)
+        print(
+            "\nERROR: an ORDER names an id the catalogue does not serve. "
+            "Launching it will fail:",
+            file=out,
+        )
         for mid, where in sorted(dead_orders.items()):
             print(f"  {mid}  <- {', '.join(where)}", file=out)
 
     if dead_docs:
-        print("\nWARN: the roster prose names an id the catalogue does not "
-              "serve. Stale, or renamed:", file=out)
+        print(
+            "\nWARN: the roster prose names an id the catalogue does not "
+            "serve. Stale, or renamed:",
+            file=out,
+        )
         for mid, where in sorted(dead_docs.items()):
             print(f"  {mid}  <- {', '.join(where)}", file=out)
 
     if free_live:
-        print(f"\nFREE ids offered ({len(free_live)}). A free tier is paid for "
-              f"in DATA, so each needs its terms checked at {PRICING_URL} "
-              f"before any private work touches it:", file=out)
+        print(
+            f"\nFREE ids offered ({len(free_live)}). A free tier is paid for "
+            f"in DATA, so each needs its terms checked at {PRICING_URL} "
+            f"before any private work touches it:",
+            file=out,
+        )
         print("  " + ", ".join(free_live), file=out)
 
     if unknown:
-        print(f"\nNEW: {len(unknown)} id(s) the catalogue serves that this repo "
-              f"never mentions. Price them before reaching for one:", file=out)
+        print(
+            f"\nNEW: {len(unknown)} id(s) the catalogue serves that this repo "
+            f"never mentions. Price them before reaching for one:",
+            file=out,
+        )
         print("  " + ", ".join(unknown), file=out)
 
     if not dead_orders and not dead_docs:
@@ -150,9 +167,12 @@ def report(live, ordered, documented, out=sys.stdout) -> int:
     # Measured 2026-09-04: `gpt-5-nano` is in the catalogue and returns
     # "UnknownError: Unexpected server error" on every call, twice, on a real
     # order and on a one-word probe. Only an actual call proves an id works.
-    print("\nLISTED IS NOT THE SAME AS SERVEABLE: this reads the catalogue and "
-          "never calls a model. Prove a new id with one throwaway run before "
-          "putting an order behind it.", file=out)
+    print(
+        "\nLISTED IS NOT THE SAME AS SERVEABLE: this reads the catalogue and "
+        "never calls a model. Prove a new id with one throwaway run before "
+        "putting an order behind it.",
+        file=out,
+    )
     return EXIT_DEAD_ID if dead_orders else EXIT_OK
 
 
@@ -194,31 +214,51 @@ def self_test() -> int:
     # LISTED because being in the catalogue is not proof of entitlement, which
     # is the caveat it closes every report with, so an assertion demanding
     # "served" was asking it to overclaim.
-    want("and says so explicitly rather than printing nothing",
-         "every id this repo names is LISTED in the catalogue" in text)
-    want("free ids are surfaced with their data caveat",
-         "nemotron-3-ultra-free" in text and "DATA" in text)
-    want("ids the repo never mentions are surfaced as NEW",
-         "NEW:" in text and "deepseek-v4-flash" in text)
+    want(
+        "and says so explicitly rather than printing nothing",
+        "every id this repo names is LISTED in the catalogue" in text,
+    )
+    want(
+        "free ids are surfaced with their data caveat",
+        "nemotron-3-ultra-free" in text and "DATA" in text,
+    )
+    want(
+        "ids the repo never mentions are surfaced as NEW",
+        "NEW:" in text and "deepseek-v4-flash" in text,
+    )
 
     # The fault this tool must never have: a failed read looking like a pass.
     ids, why = fetch_catalogue("https://localhost:9/nope", timeout=1)
-    want("an unreachable catalogue returns None, never an empty set",
-         ids is None and bool(why))
+    want(
+        "an unreachable catalogue returns None, never an empty set",
+        ids is None and bool(why),
+    )
 
-    want("provider prefixes are stripped",
-         strip_provider("opencode-go/gpt-5-nano") == "gpt-5-nano")
+    want(
+        "provider prefixes are stripped",
+        strip_provider("opencode-go/gpt-5-nano") == "gpt-5-nano",
+    )
     want("a bare id survives stripping", strip_provider("gpt-5-nano") == "gpt-5-nano")
-    want("an id with no digit is not treated as a model id",
-         not (ID_SHAPE.match("some-prose-phrase")
-              and any(c.isdigit() for c in "some-prose-phrase")))
+    want(
+        "an id with no digit is not treated as a model id",
+        not (
+            ID_SHAPE.match("some-prose-phrase")
+            and any(c.isdigit() for c in "some-prose-phrase")
+        ),
+    )
     # Both of these were reported as dead model ids on the first real run.
-    want("a backticked .py path is not a model id",
-         bool(NOT_AN_ID.search("n8n-deploy.py")))
-    want("a backticked .md path is not a model id",
-         bool(NOT_AN_ID.search("operating-model-v3.md")))
-    want("a real id with a dot in its version is still an id",
-         not NOT_AN_ID.search("qwen3.7-plus") and bool(ID_SHAPE.match("qwen3.7-plus")))
+    want(
+        "a backticked .py path is not a model id",
+        bool(NOT_AN_ID.search("n8n-deploy.py")),
+    )
+    want(
+        "a backticked .md path is not a model id",
+        bool(NOT_AN_ID.search("operating-model-v3.md")),
+    )
+    want(
+        "a real id with a dot in its version is still an id",
+        not NOT_AN_ID.search("qwen3.7-plus") and bool(ID_SHAPE.match("qwen3.7-plus")),
+    )
 
     for name in failures:
         print(f"FAIL  {name}")

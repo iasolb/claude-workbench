@@ -39,8 +39,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-CONF = Path(os.environ.get("WORKBENCH_CONF") or
-            (Path.home() / ".claude" / "workbench.conf"))
+CONF = Path(
+    os.environ.get("WORKBENCH_CONF") or (Path.home() / ".claude" / "workbench.conf")
+)
 
 
 def run(cmd: list[str], cwd: Path | None = None) -> subprocess.CompletedProcess:
@@ -54,7 +55,7 @@ def conf_get(key: str) -> str | None:
     for line in CONF.read_text().splitlines():
         line = line.strip().replace("\r", "")
         if line.startswith(f"{key}="):
-            return line[len(key) + 1:]
+            return line[len(key) + 1 :]
     return None
 
 
@@ -63,8 +64,10 @@ def resolve_bank(explicit: str | None) -> Path:
         return Path(explicit).resolve()
     from_conf = conf_get("REPO_PATH")
     if not from_conf:
-        print("No REPO_PATH in the configured workbench.conf and no --repo given.",
-              file=sys.stderr)
+        print(
+            "No REPO_PATH in the configured workbench.conf and no --repo given.",
+            file=sys.stderr,
+        )
         sys.exit(2)
     return Path(from_conf).resolve()
 
@@ -83,10 +86,14 @@ def resolve_parent(bank: Path) -> tuple[Path, str]:
     r = run(["git", "-C", str(bank), "rev-parse", "--show-superproject-working-tree"])
     root = r.stdout.strip()
     if r.returncode != 0 or not root:
-        print(f"{bank} is not a submodule of anything, so there is no pin to move.",
-              file=sys.stderr)
-        print("That is a valid setup; this command simply has nothing to do.",
-              file=sys.stderr)
+        print(
+            f"{bank} is not a submodule of anything, so there is no pin to move.",
+            file=sys.stderr,
+        )
+        print(
+            "That is a valid setup; this command simply has nothing to do.",
+            file=sys.stderr,
+        )
         sys.exit(2)
     parent = Path(root).resolve()
     try:
@@ -134,13 +141,17 @@ def publish_siblings(repo: Path, dry_run: bool) -> bool:
     a real divergence and the answer is a merge someone looks at, never a push
     that discards it.
     """
-    branch = run(["git", "-C", str(repo), "rev-parse", "--abbrev-ref", "HEAD"]
-                 ).stdout.strip()
-    targets = [b.strip() for b in os.environ.get(SIBLINGS_ENV, "").split(",")
-               if b.strip()]
+    branch = run(
+        ["git", "-C", str(repo), "rev-parse", "--abbrev-ref", "HEAD"]
+    ).stdout.strip()
+    targets = [
+        b.strip() for b in os.environ.get(SIBLINGS_ENV, "").split(",") if b.strip()
+    ]
     if not targets:
-        print(f"--- publish: branch {branch!r} has no declared sibling, "
-              f"nothing to publish")
+        print(
+            f"--- publish: branch {branch!r} has no declared sibling, "
+            f"nothing to publish"
+        )
         return True
 
     ok = True
@@ -148,48 +159,79 @@ def publish_siblings(repo: Path, dry_run: bool) -> bool:
         print(f"--- publish: {branch} -> origin/{target}")
         run(["git", "-C", str(repo), "fetch", "origin", "--quiet"])
         remote = f"origin/{target}"
-        exists = run(["git", "-C", str(repo), "rev-parse", "--verify",
-                      "--quiet", remote]).returncode == 0
+        exists = (
+            run(
+                ["git", "-C", str(repo), "rev-parse", "--verify", "--quiet", remote]
+            ).returncode
+            == 0
+        )
         if exists:
-            ancestor = run(["git", "-C", str(repo), "merge-base",
-                            "--is-ancestor", remote, "HEAD"]).returncode == 0
+            ancestor = (
+                run(
+                    [
+                        "git",
+                        "-C",
+                        str(repo),
+                        "merge-base",
+                        "--is-ancestor",
+                        remote,
+                        "HEAD",
+                    ]
+                ).returncode
+                == 0
+            )
             if not ancestor:
-                behind = run(["git", "-C", str(repo), "rev-list", "--count",
-                              f"HEAD..{remote}"]).stdout.strip()
-                print(f"    DIVERGED: {remote} has {behind} commit(s) this "
-                      f"branch does not. NOT pushing. Merge {remote} into "
-                      f"{branch} first, then re-run.", file=sys.stderr)
+                behind = run(
+                    ["git", "-C", str(repo), "rev-list", "--count", f"HEAD..{remote}"]
+                ).stdout.strip()
+                print(
+                    f"    DIVERGED: {remote} has {behind} commit(s) this "
+                    f"branch does not. NOT pushing. Merge {remote} into "
+                    f"{branch} first, then re-run.",
+                    file=sys.stderr,
+                )
                 ok = False
                 continue
-            same = run(["git", "-C", str(repo), "rev-list", "--count",
-                        f"{remote}..HEAD"]).stdout.strip()
+            same = run(
+                ["git", "-C", str(repo), "rev-list", "--count", f"{remote}..HEAD"]
+            ).stdout.strip()
             if same == "0":
-                print(f"    already identical, nothing to publish.")
+                print("    already identical, nothing to publish.")
                 continue
             print(f"    fast-forwarding {remote} by {same} commit(s)")
         if dry_run:
             print("    (dry run) would push.")
             continue
-        push = run(["git", "-C", str(repo), "push", "origin",
-                    f"HEAD:{target}"])
+        push = run(["git", "-C", str(repo), "push", "origin", f"HEAD:{target}"])
         if push.returncode != 0:
-            print(f"    push failed: {(push.stderr or '').strip()}",
-                  file=sys.stderr)
+            print(f"    push failed: {(push.stderr or '').strip()}", file=sys.stderr)
             ok = False
         else:
-            print(f"    pushed.")
+            print("    pushed.")
     return ok
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--repo", help="repository to sync (default: REPO_PATH from workbench.conf)")
-    ap.add_argument("--dry-run", action="store_true", help="print the plan, change nothing")
-    ap.add_argument("--branch-only", action="store_true", help="sync the branch, leave the pin")
-    ap.add_argument("--pin-only", action="store_true", help="bump the pin, skip the branch sync")
-    ap.add_argument("--no-publish", action="store_true",
-                    help="skip publishing configured sibling branches")
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    ap.add_argument(
+        "--repo", help="repository to sync (default: REPO_PATH from workbench.conf)"
+    )
+    ap.add_argument(
+        "--dry-run", action="store_true", help="print the plan, change nothing"
+    )
+    ap.add_argument(
+        "--branch-only", action="store_true", help="sync the branch, leave the pin"
+    )
+    ap.add_argument(
+        "--pin-only", action="store_true", help="bump the pin, skip the branch sync"
+    )
+    ap.add_argument(
+        "--no-publish",
+        action="store_true",
+        help="skip publishing configured sibling branches",
+    )
     ap.add_argument("--self-test", action="store_true")
     a = ap.parse_args()
 
@@ -208,16 +250,17 @@ def main() -> int:
 
     if not a.pin_only:
         if not sync_branch(bank, "repository", a.dry_run):
-            print("Branch sync failed. The pin was NOT touched: pinning a branch "
-                  "that did not reconcile records a commit nobody else has.",
-                  file=sys.stderr)
+            print(
+                "Branch sync failed. The pin was NOT touched: pinning a branch "
+                "that did not reconcile records a commit nobody else has.",
+                file=sys.stderr,
+            )
             return 3
 
     # Publish BEFORE the pin. The pin records a commit, and recording one a
     # configured sibling cannot fetch defeats the branch-sync guard above.
     if not a.no_publish and not publish_siblings(bank, a.dry_run):
-        print("Publish failed or diverged. The pin was NOT touched.",
-              file=sys.stderr)
+        print("Publish failed or diverged. The pin was NOT touched.", file=sys.stderr)
         return 5
 
     if a.branch_only:
@@ -248,9 +291,11 @@ def main() -> int:
         print(f"    stage failed: {add.stderr.strip()}", file=sys.stderr)
         return 4
 
-    msg = (f"Move the {Path(rel).name} pointer to {head[:8]}\n\n"
-           f"Recorded by tools/sync-pin.py so the pin stops being a hand step. "
-           f"The submodule pin is deliberate, and this command keeps it current.")
+    msg = (
+        f"Move the {Path(rel).name} pointer to {head[:8]}\n\n"
+        f"Recorded by tools/sync-pin.py so the pin stops being a hand step. "
+        f"The submodule pin is deliberate, and this command keeps it current."
+    )
     # Commit by PATHSPEC. Sessions run concurrently here and a plain commit
     # takes whatever another session staged (CLAUDE.md, standing rule).
     com = run(["git", "-C", str(parent), "commit", "-m", msg, "--", rel])
@@ -263,10 +308,13 @@ def main() -> int:
         return 4
 
     if not sync_branch(parent, parent.name, False):
-        print("    committed, but the push did not land. Resolve in "
-              f"{parent} and re-run.", file=sys.stderr)
+        print(
+            "    committed, but the push did not land. Resolve in "
+            f"{parent} and re-run.",
+            file=sys.stderr,
+        )
         return 4
-    print(f"    pinned and pushed.")
+    print("    pinned and pushed.")
     return 0
 
 
@@ -311,8 +359,16 @@ def self_test() -> int:
         (parent / "README.md").write_text("parent\n")
         git("add", "-A", cwd=parent)
         git("commit", "-qm", "init", cwd=parent)
-        git("-c", "protocol.file.allow=always", "submodule", "add", "-q",
-            str(sub_origin), "sub", cwd=parent)
+        git(
+            "-c",
+            "protocol.file.allow=always",
+            "submodule",
+            "add",
+            "-q",
+            str(sub_origin),
+            "sub",
+            cwd=parent,
+        )
         git("commit", "-qm", "add sub", cwd=parent)
 
         sub = parent / "sub"
@@ -332,28 +388,54 @@ def self_test() -> int:
         # Superproject resolution must come from git, not from the layout.
         got_parent, rel = resolve_parent(sub)
         if got_parent != parent.resolve() or rel != "sub":
-            failures.append(f"resolve_parent gave {got_parent}/{rel}, wanted {parent}/sub")
+            failures.append(
+                f"resolve_parent gave {got_parent}/{rel}, wanted {parent}/sub"
+            )
 
         # A dry run must leave the recorded pin untouched.
-        r = run([sys.executable, str(Path(__file__).resolve()),
-                 "--repo", str(sub), "--pin-only", "--dry-run"])
+        r = run(
+            [
+                sys.executable,
+                str(Path(__file__).resolve()),
+                "--repo",
+                str(sub),
+                "--pin-only",
+                "--dry-run",
+            ]
+        )
         if recorded_pin(parent, "sub") != before:
             failures.append("--dry-run moved the pin")
         if r.returncode != 0:
             failures.append(f"--dry-run exited {r.returncode}")
 
         # The real run must move it to exactly the submodule's HEAD.
-        r = run([sys.executable, str(Path(__file__).resolve()),
-                 "--repo", str(sub), "--pin-only"])
+        r = run(
+            [
+                sys.executable,
+                str(Path(__file__).resolve()),
+                "--repo",
+                str(sub),
+                "--pin-only",
+            ]
+        )
         after = recorded_pin(parent, "sub")
         if after != head:
-            failures.append(f"pin is {after}, wanted {head} (exit {r.returncode}): "
-                            f"{r.stdout}{r.stderr}")
+            failures.append(
+                f"pin is {after}, wanted {head} (exit {r.returncode}): "
+                f"{r.stdout}{r.stderr}"
+            )
 
         # Re-running must be a no-op, not a second empty commit.
         commits_before = git("rev-list", "--count", "HEAD", cwd=parent)
-        run([sys.executable, str(Path(__file__).resolve()),
-             "--repo", str(sub), "--pin-only"])
+        run(
+            [
+                sys.executable,
+                str(Path(__file__).resolve()),
+                "--repo",
+                str(sub),
+                "--pin-only",
+            ]
+        )
         if git("rev-list", "--count", "HEAD", cwd=parent) != commits_before:
             failures.append("re-run created a commit; it should be a no-op")
 
@@ -371,7 +453,8 @@ def self_test() -> int:
             failures.append("a clean fast-forward should have published")
         git("fetch", "origin", "--quiet", cwd=sub)
         if git("rev-parse", "origin/peer", cwd=sub) != git(
-                "rev-parse", "HEAD", cwd=sub):
+            "rev-parse", "HEAD", cwd=sub
+        ):
             failures.append("origin/peer did not reach this branch's HEAD")
 
         # Now make the sibling genuinely diverge and prove it is REFUSED.
@@ -388,8 +471,7 @@ def self_test() -> int:
         if publish_siblings(sub, dry_run=False):
             failures.append("a DIVERGED sibling must refuse, not push")
         git("fetch", "origin", "--quiet", cwd=sub)
-        if "sibling-only" not in git("show", "--stat", "origin/peer",
-                                      cwd=sub):
+        if "sibling-only" not in git("show", "--stat", "origin/peer", cwd=sub):
             failures.append("the refusal did not protect the sibling's commit")
         if old_siblings is None:
             os.environ.pop(SIBLINGS_ENV, None)

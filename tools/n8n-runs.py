@@ -8,9 +8,6 @@ import argparse
 import contextlib
 import importlib.util
 import io
-
-import argparse
-import importlib.util
 import json
 import sys
 from pathlib import Path
@@ -99,29 +96,46 @@ def self_test() -> int:
         # Do not print per-check noise; only summarize at the end.
 
     # 1) server_workflows returns name, id, active for each entry
-    t1 = json.dumps({"data": [
-        {"id": "b2", "name": "Beta", "active": True},
-        {"id": "a1", "name": "Alpha", "active": False},
-    ]})
+    t1 = json.dumps(
+        {
+            "data": [
+                {"id": "b2", "name": "Beta", "active": True},
+                {"id": "a1", "name": "Alpha", "active": False},
+            ]
+        }
+    )
     w1 = server_workflows(t1)
     want("server_workflows returns 2 entries", w1 is not None and len(w1) == 2)
     if w1:
-        want("server_workflows sorted by name", w1[0][0] == "Alpha" and w1[1][0] == "Beta")
+        want(
+            "server_workflows sorted by name",
+            w1[0][0] == "Alpha" and w1[1][0] == "Beta",
+        )
 
     # 2) server_workflows sorts by name
-    t1b = json.dumps({"data": [
-        {"id": "x", "name": "Xoo", "active": True},
-        {"id": "a", "name": "Aardvark", "active": True},
-    ]})
+    t1b = json.dumps(
+        {
+            "data": [
+                {"id": "x", "name": "Xoo", "active": True},
+                {"id": "a", "name": "Aardvark", "active": True},
+            ]
+        }
+    )
     w1b = server_workflows(t1b)
-    want("server_workflows sorts by name (Aardvark before Xoo)", w1b is not None and w1b[0][0] == "Aardvark" and w1b[1][0] == "Xoo")
+    want(
+        "server_workflows sorts by name (Aardvark before Xoo)",
+        w1b is not None and w1b[0][0] == "Aardvark" and w1b[1][0] == "Xoo",
+    )
 
     # 3) server_workflows returns None for non-JSON
     want("server_workflows None on invalid JSON", server_workflows("not json") is None)
 
     # 4) last_started returns first startedAt
     t4 = json.dumps({"data": [{"startedAt": "2026-10-04T12:00:00.000Z"}]})
-    want("last_started returns first startedAt", last_started(t4) == "2026-10-04T12:00:00.000Z")
+    want(
+        "last_started returns first startedAt",
+        last_started(t4) == "2026-10-04T12:00:00.000Z",
+    )
 
     # 5) last_started returns "" for empty data
     t5 = json.dumps({"data": []})
@@ -132,43 +146,100 @@ def self_test() -> int:
 
     # 7) main: all ON workflows have a run -> rc 0
     answers = {
-        "/workflows?limit=250": (200, json.dumps({"data": [
-            {"id": "a", "name": "Alpha", "active": True},
-            {"id": "b", "name": "Beta", "active": False},
-        ]})),
-        "/executions?workflowId=a&limit=1": (200, json.dumps({"data": [{"startedAt": "2026-10-04T12:00:00.000Z"}], "nextCursor": None})),
-        "/executions?workflowId=b&limit=1": (200, json.dumps({"data": [{"startedAt": "2026-10-04T11:00:00.000Z"}], "nextCursor": None})),
+        "/workflows?limit=250": (
+            200,
+            json.dumps(
+                {
+                    "data": [
+                        {"id": "a", "name": "Alpha", "active": True},
+                        {"id": "b", "name": "Beta", "active": False},
+                    ]
+                }
+            ),
+        ),
+        "/executions?workflowId=a&limit=1": (
+            200,
+            json.dumps(
+                {
+                    "data": [{"startedAt": "2026-10-04T12:00:00.000Z"}],
+                    "nextCursor": None,
+                }
+            ),
+        ),
+        "/executions?workflowId=b&limit=1": (
+            200,
+            json.dumps(
+                {
+                    "data": [{"startedAt": "2026-10-04T11:00:00.000Z"}],
+                    "nextCursor": None,
+                }
+            ),
+        ),
     }
     asked = []
+
     def fake(answers_in: dict[str, tuple[int, str]]):
         def api(path: str):
             asked.append(path)
             return answers_in.get(path, (404, "not found"))
+
         return api
+
     rc = main(argv=None, api=fake(answers))
     want("main all-on-run rc == 0", rc == 0)
 
     # 8) main: ON never ran -> rc 1
     answers2 = {
-        "/workflows?limit=250": (200, json.dumps({"data": [
-            {"id": "a", "name": "Alpha", "active": True},
-            {"id": "b", "name": "Beta", "active": False},
-        ]})),
-        "/executions?workflowId=a&limit=1": (200, json.dumps({"data": [], "nextCursor": None})),
-        "/executions?workflowId=b&limit=1": (200, json.dumps({"data": [], "nextCursor": None})),
+        "/workflows?limit=250": (
+            200,
+            json.dumps(
+                {
+                    "data": [
+                        {"id": "a", "name": "Alpha", "active": True},
+                        {"id": "b", "name": "Beta", "active": False},
+                    ]
+                }
+            ),
+        ),
+        "/executions?workflowId=a&limit=1": (
+            200,
+            json.dumps({"data": [], "nextCursor": None}),
+        ),
+        "/executions?workflowId=b&limit=1": (
+            200,
+            json.dumps({"data": [], "nextCursor": None}),
+        ),
     }
-    asked2 = []
+    asked2 = []  # noqa: F841
     rc2 = main(argv=None, api=fake(answers2))
     want("main-on-never-ran rc == 1", rc2 == 1)
 
     # 9) main: only off never ran -> rc 0
     answers3 = {
-        "/workflows?limit=250": (200, json.dumps({"data": [
-            {"id": "a", "name": "Alpha", "active": False},
-            {"id": "b", "name": "Beta", "active": True},
-        ]})),
-        "/executions?workflowId=a&limit=1": (200, json.dumps({"data": [], "nextCursor": None})),
-        "/executions?workflowId=b&limit=1": (200, json.dumps({"data": [{"startedAt": "2026-10-04T11:00:00.000Z"}], "nextCursor": None})),
+        "/workflows?limit=250": (
+            200,
+            json.dumps(
+                {
+                    "data": [
+                        {"id": "a", "name": "Alpha", "active": False},
+                        {"id": "b", "name": "Beta", "active": True},
+                    ]
+                }
+            ),
+        ),
+        "/executions?workflowId=a&limit=1": (
+            200,
+            json.dumps({"data": [], "nextCursor": None}),
+        ),
+        "/executions?workflowId=b&limit=1": (
+            200,
+            json.dumps(
+                {
+                    "data": [{"startedAt": "2026-10-04T11:00:00.000Z"}],
+                    "nextCursor": None,
+                }
+            ),
+        ),
     }
     rc3 = main(argv=None, api=fake(answers3))
     want("main-off-then-on-run rc == 0", rc3 == 0)
@@ -182,9 +253,16 @@ def self_test() -> int:
 
     # 11) main: one workflow's executions status 500 -> rc 3
     answers5 = {
-        "/workflows?limit=250": (200, json.dumps({"data": [
-            {"id": "a", "name": "Alpha", "active": True},
-        ]})),
+        "/workflows?limit=250": (
+            200,
+            json.dumps(
+                {
+                    "data": [
+                        {"id": "a", "name": "Alpha", "active": True},
+                    ]
+                }
+            ),
+        ),
         "/executions?workflowId=a&limit=1": (500, "server error"),
     }
     rc5 = main(argv=None, api=fake(answers5))
@@ -192,23 +270,45 @@ def self_test() -> int:
 
     # 12) verify asked for executes by id
     answers6 = {
-        "/workflows?limit=250": (200, json.dumps({"data": [
-            {"id": "abc", "name": "Cap", "active": True},
-        ]})),
-        "/executions?workflowId=abc&limit=1": (200, json.dumps({"data": [{"startedAt": "2026-10-04T12:00:00.000Z"}], "nextCursor": None})),
+        "/workflows?limit=250": (
+            200,
+            json.dumps(
+                {
+                    "data": [
+                        {"id": "abc", "name": "Cap", "active": True},
+                    ]
+                }
+            ),
+        ),
+        "/executions?workflowId=abc&limit=1": (
+            200,
+            json.dumps(
+                {
+                    "data": [{"startedAt": "2026-10-04T12:00:00.000Z"}],
+                    "nextCursor": None,
+                }
+            ),
+        ),
     }
     asked6 = []
+
     def api6(path: str):
         asked6.append(path)
         return answers6.get(path, (404, "not found"))
-    rc6 = main(argv=None, api=api6)
-    want("main-asked-run-path contains executions path", any(p.endswith("executions?workflowId=abc&limit=1") for p in asked6))
+
+    rc6 = main(argv=None, api=api6)  # noqa: F841
+    want(
+        "main-asked-run-path contains executions path",
+        any(p.endswith("executions?workflowId=abc&limit=1") for p in asked6),
+    )
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
         main(argv=None, api=fake(answers2))
-    want("a workflow with no runs reads NO RUN ON RECORD, never NEVER RAN",
-         "NO RUN ON RECORD Alpha (on)" in out.getvalue()
-         and "NEVER RAN" not in out.getvalue())
+    want(
+        "a workflow with no runs reads NO RUN ON RECORD, never NEVER RAN",
+        "NO RUN ON RECORD Alpha (on)" in out.getvalue()
+        and "NEVER RAN" not in out.getvalue(),
+    )
 
     print(f"n8n-runs self-test: {passed_checks}/{total_checks} checks passed")
     return 0 if passed_checks == total_checks else 1
@@ -227,9 +327,7 @@ def main(argv: list[str] | None = None, api=None) -> int:
     api = api or load_api(args.host)
     status, text = api("/workflows?limit=250")
     if status != 200:
-        print(
-            f"n8n-runs: CANNOT ASK the automation server ({status}: {text[:200]})"
-        )
+        print(f"n8n-runs: CANNOT ASK the automation server ({status}: {text[:200]})")
         return 3
 
     workflows = server_workflows(text)
@@ -241,9 +339,7 @@ def main(argv: list[str] | None = None, api=None) -> int:
     for name, wid, active in workflows:
         s, t = api(f"/executions?workflowId={wid}&limit=1")
         if s != 200:
-            print(
-                f"n8n-runs: CANNOT ASK when {name} last ran ({s})"
-            )
+            print(f"n8n-runs: CANNOT ASK when {name} last ran ({s})")
             return 3
         when = last_started(t)
         if when is None:

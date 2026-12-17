@@ -49,9 +49,14 @@ def _git_show(rev: str, path: str) -> str | None:
     was never looked at (`rules/shared/memory-integrity.md` rule 2: never infer
     that something did not happen from the absence of a record).
     """
-    res = subprocess.run(["git", "-C", str(REPO), "show", f"{rev}:{path}"],
-                         capture_output=True, text=True, encoding="utf-8",
-                         errors="replace", timeout=60)
+    res = subprocess.run(
+        ["git", "-C", str(REPO), "show", f"{rev}:{path}"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=60,
+    )
     if res.returncode != 0:
         return None
     return res.stdout
@@ -75,8 +80,10 @@ def union(current: str, other: str) -> tuple[list[str], str | None]:
     if not oth_header:
         return [], None
     if cur_header and cur_header != oth_header:
-        return [], (f"header mismatch, so these are not two versions of one "
-                    f"file: {cur_header!r} vs {oth_header!r}")
+        return [], (
+            f"header mismatch, so these are not two versions of one "
+            f"file: {cur_header!r} vs {oth_header!r}"
+        )
     seen = set(cur_rows)
     missing, added = [], set()
     for row in oth_rows:
@@ -163,11 +170,13 @@ def self_test() -> int:
     # AND A SIDE-PICK IS WHAT THIS PREVENTS: rows present here are never
     # duplicated, so running it twice is safe.
     missing, _ = union(cur, f"{head}\na\nb\n")
-    want("an identical other side recovers nothing, so re-running is safe",
-         missing == [])
+    want(
+        "an identical other side recovers nothing, so re-running is safe", missing == []
+    )
     missing, _ = union(cur, f"{head}\nc\nc\nd\n")
-    want("a duplicate row inside the other side is recovered once",
-         missing == ["c", "d"])
+    want(
+        "a duplicate row inside the other side is recovered once", missing == ["c", "d"]
+    )
 
     # ORDER IS THE OTHER SIDE'S, because that is the order it recorded them in.
     missing, _ = union(cur, f"{head}\nz\nc\n")
@@ -176,35 +185,46 @@ def self_test() -> int:
     # A HEADER MISMATCH REFUSES. Red-proven by dropping the header check: the
     # union then splices one file's rows into another and reports success.
     missing, refusal = union(cur, "other,header\nx\n")
-    want("a header mismatch REFUSES instead of splicing two different files",
-         missing == [] and refusal is not None)
+    want(
+        "a header mismatch REFUSES instead of splicing two different files",
+        missing == [] and refusal is not None,
+    )
 
     # AN EMPTY WORKING-TREE FILE HAS NO HEADER TO DISAGREE WITH, so recovery
     # into a file a bad merge truncated still works.
     missing, refusal = union("", f"{head}\na\n")
-    want("recovery into an empty file works and does not refuse",
-         missing == ["a"] and refusal is None)
+    want(
+        "recovery into an empty file works and does not refuse",
+        missing == ["a"] and refusal is None,
+    )
     missing, _ = union(cur, "")
     want("an empty other side recovers nothing", missing == [])
 
     import tempfile
+
     with tempfile.TemporaryDirectory() as tmp:
         p = Path(tmp) / "f.csv"
         p.write_text(cur, encoding="utf-8")
         apply_union(p, head, ["c"])
-        want("applying appends and leaves every existing row untouched",
-             p.read_text(encoding="utf-8") == f"{head}\na\nb\nc\n")
+        want(
+            "applying appends and leaves every existing row untouched",
+            p.read_text(encoding="utf-8") == f"{head}\na\nb\nc\n",
+        )
 
         # A FILE WITH NO TRAILING NEWLINE must not glue two rows together.
         p.write_text(f"{head}\na", encoding="utf-8")
         apply_union(p, head, ["b"])
-        want("a file with no trailing newline does not glue rows together",
-             p.read_text(encoding="utf-8") == f"{head}\na\nb\n")
+        want(
+            "a file with no trailing newline does not glue rows together",
+            p.read_text(encoding="utf-8") == f"{head}\na\nb\n",
+        )
 
         p2 = Path(tmp) / "new.csv"
         apply_union(p2, head, ["a"])
-        want("a missing target is created with its header",
-             p2.read_text(encoding="utf-8") == f"{head}\na\n")
+        want(
+            "a missing target is created with its header",
+            p2.read_text(encoding="utf-8") == f"{head}\na\n",
+        )
 
     if fails:
         print(f"\nunion-rows self-test: {len(fails)} of {checks} FAILED")

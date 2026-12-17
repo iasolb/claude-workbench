@@ -62,7 +62,7 @@ REPO = Path(__file__).resolve().parent.parent
 # Enumerated, never inferred (docs/scoped-by-declaration.md).
 SWEEPABLE = {
     "reports": "working artifacts; the finding belongs in a rule or a memory "
-               "file, and git holds the working copy",
+    "file, and git holds the working copy",
 }
 
 # ARCHIVE DIRECTORIES AND THEIR RETENTION WINDOW, in days. `None` means never
@@ -79,23 +79,27 @@ ARCHIVE_RETENTION = {
         30,
         "one status snapshot per launcher run; the durable facts (cost, "
         "outcome, model) are rows in automation/model-ledger.csv, so a "
-        "month-old snapshot is read by nobody"),
+        "month-old snapshot is read by nobody",
+    ),
     "queue/orders/done": (
         90,
         "finished orders. Rule 4 says the commit is the record, but a recent "
         "order is genuinely re-read when its work is revisited, so the window "
-        "is long"),
+        "is long",
+    ),
     "queue/jobs/done": (
         90,
         "finished job cards from a pipeline retired 2026-08-21. Same window "
         "as orders deliberately: these age out on their own rather than "
-        "being bulk-deleted on the day someone noticed them"),
+        "being bulk-deleted on the day someone noticed them",
+    ),
     "state/fixtures": (
         None,
         "NEVER. These are loaded BY TEST CODE, which addresses them by path "
         "at run time, so neither reachability nor age can tell whether one is "
         "live. Deleting one turns a green self-test red for a reason nobody "
-        "will connect to this tool"),
+        "will connect to this tool",
+    ),
 }
 
 # APPEND-ONLY DROP-BOXES, swept LINE BY LINE rather than whole-file.
@@ -118,7 +122,8 @@ LINE_RETENTION = {
         14,
         "a permission hole nobody cleared in two weeks is either already "
         "closed by other work or is not biting; either way it will be "
-        "re-filed for free the next time it does"),
+        "re-filed for free the next time it does",
+    ),
 }
 
 # A drop-box entry: a list item that opens with its date.
@@ -199,7 +204,10 @@ def age_days(path: str) -> float:
     """
     out = subprocess.run(
         ["git", "-C", str(REPO), "log", "-1", "--format=%ct", "--", path],
-        capture_output=True, text=True, timeout=30)
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
     stamp = out.stdout.strip()
     if out.returncode == 0 and stamp.isdigit():
         return (time.time() - int(stamp)) / 86400.0
@@ -222,7 +230,8 @@ def archive_rule(path: str) -> tuple[str, int | None, str] | None:
     best: tuple[str, int | None, str] | None = None
     for prefix, (days, reason) in ARCHIVE_RETENTION.items():
         if path.startswith(prefix + "/") and (
-                best is None or len(prefix) > len(best[0])):
+            best is None or len(prefix) > len(best[0])
+        ):
             best = (prefix, days, reason)
     return best
 
@@ -246,10 +255,10 @@ def verdict(path: str, reached: set[str], grace: float) -> tuple[str, str]:
             return "HOLD", f"{prefix}/ is never swept: {reason}"
         age = age_days(path)
         if age > days:
-            return "DROP", (f"{prefix}/ retains {days} days, this is "
-                            f"{age:.0f} days old")
-        return "HOLD", (f"{prefix}/ retains {days} days, this is "
-                        f"{age:.0f} days old")
+            return "DROP", (
+                f"{prefix}/ retains {days} days, this is {age:.0f} days old"
+            )
+        return "HOLD", (f"{prefix}/ retains {days} days, this is {age:.0f} days old")
 
     top = top_dir(path)
     if top in PROTECTED:
@@ -278,8 +287,9 @@ def collect(grace: float) -> list[tuple[str, str, str]]:
     return rows
 
 
-def sieve_lines(path: str, days: int, today: str | None = None
-                ) -> tuple[list[str], list[str]]:
+def sieve_lines(
+    path: str, days: int, today: str | None = None
+) -> tuple[list[str], list[str]]:
     """Split a drop-box into (kept lines, dropped lines) by entry date.
 
     A line is only ever a candidate when it OPENS with its own date, so the
@@ -287,7 +297,8 @@ def sieve_lines(path: str, days: int, today: str | None = None
     by construction rather than by care.
     """
     import datetime as _dt
-    now = (_dt.date.fromisoformat(today) if today else _dt.date.today())
+
+    now = _dt.date.fromisoformat(today) if today else _dt.date.today()
     cutoff = now - _dt.timedelta(days=days)
     kept: list[str] = []
     dropped: list[str] = []
@@ -336,7 +347,7 @@ def sieve_lines(path: str, days: int, today: str | None = None
         try:
             stamp = _dt.date.fromisoformat(match.group(1))
         except ValueError:
-            kept.extend(block)         # an unparseable date is never dropped
+            kept.extend(block)  # an unparseable date is never dropped
             continue
         (dropped if stamp < cutoff else kept).extend(block)
     return kept, dropped
@@ -351,13 +362,16 @@ def size_kb(path: str) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description=__doc__,
-        formatter_class=argparse.RawDescriptionHelpFormatter)
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--grace", type=float, default=14.0)
     parser.add_argument("--explain", metavar="PATH")
-    parser.add_argument("--quiet", action="store_true",
-                        help="one summary line, for an end-of-turn check")
+    parser.add_argument(
+        "--quiet",
+        action="store_true",
+        help="one summary line, for an end-of-turn check",
+    )
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args(argv)
 
@@ -376,8 +390,10 @@ def main(argv: list[str] | None = None) -> int:
             if path == target:
                 print(f"{state}  {target}  ({why})")
                 return 0
-        print(f"KEEP  {target}  (something reached points at it, "
-              f"or it is in an archive directory)")
+        print(
+            f"KEEP  {target}  (something reached points at it, "
+            f"or it is in an archive directory)"
+        )
         return 0
 
     drops = [r for r in rows if r[0] == "DROP"]
@@ -398,10 +414,11 @@ def main(argv: list[str] | None = None) -> int:
     # a flag combination that silently does the opposite of what it says.
     entry_count = sum(len(d) for _, _, d, _ in line_work)
     if args.quiet:
-        print(f"sieve: {len(drops)} file(s), {total} KB ready to drop"
-              + (f"; {entry_count} stale drop-box entr(ies)" if entry_count
-                 else "")
-              + " (run tools/sieve.py to see them)")
+        print(
+            f"sieve: {len(drops)} file(s), {total} KB ready to drop"
+            + (f"; {entry_count} stale drop-box entr(ies)" if entry_count else "")
+            + " (run tools/sieve.py to see them)"
+        )
     else:
         # Archives are held BY THE HUNDRED once retention applies to them, so
         # the hold list is summarised per reason. Printing 480 identical lines
@@ -418,16 +435,19 @@ def main(argv: list[str] | None = None) -> int:
                 for path in sorted(paths):
                     print(f"                          {path}")
         print()
-        for state, path, why in sorted(drops, key=lambda r: -size_kb(r[1])):
+        for state, path, why in sorted(drops, key=lambda r: -size_kb(r[1])):  # noqa: B007
             print(f"DROP  {size_kb(path):5} KB  {path}  <- {why}")
         for path, kept, dropped, reason in line_work:
             now_kb = len("".join(kept).encode()) // 1024
             print(f"TRIM  {size_kb(path):5} KB -> {now_kb} KB  {path}")
-            print(f"        {len(dropped)} entr(ies) older than "
-                  f"{LINE_RETENTION[path][0]} days  <- {reason}")
-        print(f"\n{len(drops)} drop(s), {total} KB; {len(holds)} held"
-              + (f"; {entry_count} drop-box entr(ies) to trim"
-                 if entry_count else ""))
+            print(
+                f"        {len(dropped)} entr(ies) older than "
+                f"{LINE_RETENTION[path][0]} days  <- {reason}"
+            )
+        print(
+            f"\n{len(drops)} drop(s), {total} KB; {len(holds)} held"
+            + (f"; {entry_count} drop-box entr(ies) to trim" if entry_count else "")
+        )
 
     if not drops and not line_work:
         return 0
@@ -436,9 +456,13 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     paths = [p for _, p, _ in drops]
-    for chunk in (paths[i:i + 40] for i in range(0, len(paths), 40)):
-        out = subprocess.run(["git", "-C", str(REPO), "rm", "-q", *chunk],
-                             capture_output=True, text=True, timeout=120)
+    for chunk in (paths[i : i + 40] for i in range(0, len(paths), 40)):
+        out = subprocess.run(
+            ["git", "-C", str(REPO), "rm", "-q", *chunk],
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
         if out.returncode != 0:
             print(f"git rm failed: {out.stderr.strip()}", file=sys.stderr)
             return 3
@@ -453,6 +477,7 @@ def main(argv: list[str] | None = None) -> int:
 def _self_test() -> int:
     import shutil
     import tempfile
+
     failures: list[str] = []
 
     def check(cond: bool, label: str) -> None:
@@ -470,42 +495,69 @@ def _self_test() -> int:
         shutil.copy(saved / "tools" / "reachable.py", root / "tools")
         (root / "reports").mkdir()
         (root / "memory").mkdir()
-        (root / "CLAUDE.md").write_text("we keep reports/kept.md\n",
-                                        encoding="utf-8")
-        (root / "reports" / "kept.md").write_text("named by CLAUDE.md\n",
-                                                  encoding="utf-8")
-        (root / "reports" / "stale.md").write_text("nobody names me\n",
-                                                   encoding="utf-8")
+        (root / "CLAUDE.md").write_text("we keep reports/kept.md\n", encoding="utf-8")
+        (root / "reports" / "kept.md").write_text(
+            "named by CLAUDE.md\n", encoding="utf-8"
+        )
+        (root / "reports" / "stale.md").write_text(
+            "nobody names me\n", encoding="utf-8"
+        )
         (root / "reports" / "declared.md").write_text(
             "---\nkeep: the only copy of the walk contract\n---\nbody\n",
-            encoding="utf-8")
-        (root / "memory" / "unindexed.md").write_text("orphan memory\n",
-                                                      encoding="utf-8")
+            encoding="utf-8",
+        )
+        (root / "memory" / "unindexed.md").write_text(
+            "orphan memory\n", encoding="utf-8"
+        )
         subprocess.run(["git", "-C", str(root), "init", "-q"], check=True)
         subprocess.run(["git", "-C", str(root), "add", "-A"], check=True)
-        subprocess.run(["git", "-C", str(root), "-c", "user.email=fixture",
-                        "-c", "user.name=t", "commit", "-qm", "fixture"],
-                       check=True)
+        subprocess.run(
+            [
+                "git",
+                "-C",
+                str(root),
+                "-c",
+                "user.email=fixture",
+                "-c",
+                "user.name=t",
+                "commit",
+                "-qm",
+                "fixture",
+            ],
+            check=True,
+        )
         REPO = root
 
         rows = {path: (state, why) for state, path, why in collect(grace=14)}
 
-        check("reports/kept.md" not in rows,
-              "a file something points at is KEEP and never listed")
-        check(rows["reports/stale.md"][0] == "HOLD"
-              and "grace" in rows["reports/stale.md"][1],
-              "a brand new unreferenced report is HELD by the grace period")
+        check(
+            "reports/kept.md" not in rows,
+            "a file something points at is KEEP and never listed",
+        )
+        check(
+            rows["reports/stale.md"][0] == "HOLD"
+            and "grace" in rows["reports/stale.md"][1],
+            "a brand new unreferenced report is HELD by the grace period",
+        )
         no_grace = {path: state for state, path, _ in collect(grace=0)}
-        check(no_grace["reports/stale.md"] == "DROP",
-              "with the grace at zero the same file becomes a DROP")
-        check(no_grace["memory/unindexed.md"] == "HOLD",
-              "the grace is not what protects memory/; zero grace keeps it HELD")
-        check(rows["reports/declared.md"][0] == "HOLD"
-              and "keep:" in rows["reports/declared.md"][1],
-              "a `keep:` reason overrides everything and prints the reason")
-        check(rows["memory/unindexed.md"][0] == "HOLD"
-              and "protected" in rows["memory/unindexed.md"][1],
-              "an unindexed MEMORY file is HELD, never dropped")
+        check(
+            no_grace["reports/stale.md"] == "DROP",
+            "with the grace at zero the same file becomes a DROP",
+        )
+        check(
+            no_grace["memory/unindexed.md"] == "HOLD",
+            "the grace is not what protects memory/; zero grace keeps it HELD",
+        )
+        check(
+            rows["reports/declared.md"][0] == "HOLD"
+            and "keep:" in rows["reports/declared.md"][1],
+            "a `keep:` reason overrides everything and prints the reason",
+        )
+        check(
+            rows["memory/unindexed.md"][0] == "HOLD"
+            and "protected" in rows["memory/unindexed.md"][1],
+            "an unindexed MEMORY file is HELD, never dropped",
+        )
 
         # The safety that matters most: a dry run must not remove anything.
         before = sorted(p.name for p in (root / "reports").iterdir())
@@ -523,10 +575,14 @@ def _self_test() -> int:
         main(["--grace", "0", "--quiet", "--apply"])
         gone = not (root / "reports" / "stale.md").exists()
         check(gone, "--apply --quiet actually removes the file")
-        check((root / "reports" / "kept.md").exists(),
-              "--apply left the reached file alone")
-        check((root / "memory" / "unindexed.md").exists(),
-              "--apply left the protected memory file alone")
+        check(
+            (root / "reports" / "kept.md").exists(),
+            "--apply left the reached file alone",
+        )
+        check(
+            (root / "memory" / "unindexed.md").exists(),
+            "--apply left the protected memory file alone",
+        )
 
         # ---- the retention window on archive directories ----
         # Archives are unreachable BY DESIGN, so age is the only test. Both
@@ -538,37 +594,61 @@ def _self_test() -> int:
             (root / "reports" / "go").mkdir()
             (root / "state").mkdir()
             (root / "state" / "fixtures").mkdir()
-            (root / "reports" / "go" / "run.md").write_text("snapshot\n",
-                                                            encoding="utf-8")
-            (root / "state" / "fixtures" / "f.md").write_text("fixture\n",
-                                                              encoding="utf-8")
+            (root / "reports" / "go" / "run.md").write_text(
+                "snapshot\n", encoding="utf-8"
+            )
+            (root / "state" / "fixtures" / "f.md").write_text(
+                "fixture\n", encoding="utf-8"
+            )
             subprocess.run(["git", "-C", str(root), "add", "-A"], check=True)
-            subprocess.run(["git", "-C", str(root), "-c", "user.email=fixture",
-                            "-c", "user.name=t", "commit", "-qm", "arch"],
-                           check=True)
+            subprocess.run(
+                [
+                    "git",
+                    "-C",
+                    str(root),
+                    "-c",
+                    "user.email=fixture",
+                    "-c",
+                    "user.name=t",
+                    "commit",
+                    "-qm",
+                    "arch",
+                ],
+                check=True,
+            )
 
             ARCHIVE_RETENTION = {
                 "reports/go": (30, "test window"),
                 "state/fixtures": (None, "never"),
             }
             fresh = {p: (s, w) for s, p, w in collect(grace=0)}
-            check(fresh["reports/go/run.md"][0] == "HOLD",
-                  "an archive file inside its retention window is HELD")
-            check("retains 30 days" in fresh["reports/go/run.md"][1],
-                  "the hold says what the window is and how old the file is")
-            check(fresh["state/fixtures/f.md"][0] == "HOLD",
-                  "a None retention window is never dropped")
+            check(
+                fresh["reports/go/run.md"][0] == "HOLD",
+                "an archive file inside its retention window is HELD",
+            )
+            check(
+                "retains 30 days" in fresh["reports/go/run.md"][1],
+                "the hold says what the window is and how old the file is",
+            )
+            check(
+                fresh["state/fixtures/f.md"][0] == "HOLD",
+                "a None retention window is never dropped",
+            )
 
             ARCHIVE_RETENTION = {
                 "reports/go": (-1, "test window, already expired"),
                 "state/fixtures": (None, "never"),
             }
             aged = {p: (s, w) for s, p, w in collect(grace=0)}
-            check(aged["reports/go/run.md"][0] == "DROP",
-                  "the SAME file drops once past its window, so the window "
-                  "is what decides and not something constant")
-            check(aged["state/fixtures/f.md"][0] == "HOLD",
-                  "a None window still holds when its neighbour is dropping")
+            check(
+                aged["reports/go/run.md"][0] == "DROP",
+                "the SAME file drops once past its window, so the window "
+                "is what decides and not something constant",
+            )
+            check(
+                aged["state/fixtures/f.md"][0] == "HOLD",
+                "a None window still holds when its neighbour is dropping",
+            )
         finally:
             ARCHIVE_RETENTION = saved_retention
 
@@ -582,33 +662,45 @@ def _self_test() -> int:
             "- 2099-12-31 future, still live\n"
             "- undated note with no leading date at all\n"
             "- 20xx-bad-date malformed\n",
-            encoding="utf-8")
+            encoding="utf-8",
+        )
         kept, dropped = sieve_lines("box.md", days=14, today="2026-09-07")
         text = "".join(kept)
-        check(len(dropped) == 1 and "2020-01-01" in dropped[0],
-              "an entry past the window is dropped")
+        check(
+            len(dropped) == 1 and "2020-01-01" in dropped[0],
+            "an entry past the window is dropped",
+        )
         check("2099-12-31" in text, "an entry inside the window is kept")
-        check("# header prose" in text and "## Open" in text,
-              "header prose and section titles are never candidates")
-        check("undated note" in text,
-              "a list item with no leading date is never dropped")
-        check("20xx-bad-date" in text,
-              "an unparseable date is kept, never guessed at")
-        check(len(kept) + len(dropped) ==
-              len(box.read_text(encoding="utf-8").splitlines()),
-              "every line is accounted for: nothing is silently lost")
+        check(
+            "# header prose" in text and "## Open" in text,
+            "header prose and section titles are never candidates",
+        )
+        check(
+            "undated note" in text, "a list item with no leading date is never dropped"
+        )
+        check("20xx-bad-date" in text, "an unparseable date is kept, never guessed at")
+        check(
+            len(kept) + len(dropped)
+            == len(box.read_text(encoding="utf-8").splitlines()),
+            "every line is accounted for: nothing is silently lost",
+        )
 
         # A raw refusal transcript goes at ANY age, including today's.
         box.write_text(
             "- 2099-12-31 driver , `Get-Content x | ForEach-Object { $_ }`, "
             "bash (...); auto-rejecting\n"
             "- 2099-12-31 quarterback , a real judgement that must survive\n",
-            encoding="utf-8")
+            encoding="utf-8",
+        )
         kept, dropped = sieve_lines("box.md", days=14, today="2026-09-07")
-        check(len(dropped) == 1 and "auto-rejecting" in dropped[0],
-              "a raw refusal transcript is dropped even dated in the future")
-        check(len(kept) == 1 and "real judgement" in kept[0],
-              "a judgement on the same date survives beside it")
+        check(
+            len(dropped) == 1 and "auto-rejecting" in dropped[0],
+            "a raw refusal transcript is dropped even dated in the future",
+        )
+        check(
+            len(kept) == 1 and "real judgement" in kept[0],
+            "a judgement on the same date survives beside it",
+        )
 
         # AN ENTRY IS A BLOCK. Dropping one must take its continuation lines
         # with it, or the file keeps a headless paragraph that reads like prose
@@ -622,18 +714,27 @@ def _self_test() -> int:
             "\n"
             "- 2099-12-31 live entry\n"
             "  its own continuation\n",
-            encoding="utf-8")
+            encoding="utf-8",
+        )
         kept, dropped = sieve_lines("box.md", days=14, today="2026-09-07")
         text = "".join(kept)
-        check("continued argument" not in text and "and a third" not in text,
-              "dropping an entry takes its continuation lines with it")
-        check("its own continuation" in text,
-              "the surviving entry keeps its own continuation")
+        check(
+            "continued argument" not in text and "and a third" not in text,
+            "dropping an entry takes its continuation lines with it",
+        )
+        check(
+            "its own continuation" in text,
+            "the surviving entry keeps its own continuation",
+        )
         check("## Open" in text, "the section heading is untouched")
-        check(len(dropped) == 3,
-              f"the whole three-line block was dropped (got {len(dropped)})")
-        check(text.count("- 2099-12-31") == 1 and "\n\n- 2099" in text,
-              "the blank line separating entries survives the drop")
+        check(
+            len(dropped) == 3,
+            f"the whole three-line block was dropped (got {len(dropped)})",
+        )
+        check(
+            text.count("- 2099-12-31") == 1 and "\n\n- 2099" in text,
+            "the blank line separating entries survives the drop",
+        )
     finally:
         REPO = saved
         shutil.rmtree(root, ignore_errors=True)

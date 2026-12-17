@@ -9,6 +9,7 @@ configured rules and reports false blocks and missed prompts.
 
 (2026-10-25: repeated permission prompts motivated this guard.)
 """
+
 from __future__ import annotations
 
 import json
@@ -37,7 +38,9 @@ def load_rules(cwd: str | None) -> dict[str, dict[str, list[str]]]:
     rules = {tool: {kind: [] for kind in ("allow", "deny", "ask")} for tool in TOOLS}
     for path in settings_files(cwd):
         try:
-            permissions = json.loads(path.read_text(encoding="utf-8")).get("permissions", {})
+            permissions = json.loads(path.read_text(encoding="utf-8")).get(
+                "permissions", {}
+            )
         except (OSError, ValueError):
             continue
         for kind in rules[TOOLS[0]]:
@@ -46,7 +49,7 @@ def load_rules(cwd: str | None) -> dict[str, dict[str, list[str]]]:
                     if entry == tool:
                         rules[tool][kind].append("*")
                     elif entry.startswith(tool + "(") and entry.endswith(")"):
-                        rules[tool][kind].append(entry[len(tool) + 1:-1])
+                        rules[tool][kind].append(entry[len(tool) + 1 : -1])
     return rules
 
 
@@ -85,7 +88,7 @@ def split_segments(command: str) -> list[str]:
             quote = char
             current.append(char)
         elif char in "|;&":
-            pair = command[index:index + 2]
+            pair = command[index : index + 2]
             if pair in ("||", "&&"):
                 index += 1
             elif char == "&" and (
@@ -117,7 +120,11 @@ def unmatched_segments(tool: str, command: str, rules) -> list[str]:
         first = words[0] if words else ""
         if first == "cd" or first.lower() in FREE_FIRST_WORDS[tool]:
             continue
-        if tool == "PowerShell" and segment[:1] in "'\"" and segment[-1:] == segment[:1]:
+        if (
+            tool == "PowerShell"
+            and segment[:1] in "'\""
+            and segment[-1:] == segment[:1]
+        ):
             continue
         if any(rule_matches(rule, segment) for rule in allow + deny + ask):
             continue
@@ -138,31 +145,44 @@ def hook() -> None:
             return
         other = "Bash" if tool == "PowerShell" else "PowerShell"
         if not unmatched_segments(other, command, rules):
-            missing = [part + f" (this command is allowed on {other})" for part in missing]
+            missing = [
+                part + f" (this command is allowed on {other})" for part in missing
+            ]
         reason = (
             "BLOCKED by allowlist-guard: no permission rule covers "
             + " AND ".join(repr(part[:160]) for part in missing)
             + ". Rewrite it using a configured command form. If no configured form "
             "can do the work, report the exact command to the permission-list maintainer."
         )
-        print(json.dumps({"hookSpecificOutput": {
-            "hookEventName": "PreToolUse", "permissionDecision": "deny",
-            "permissionDecisionReason": reason,
-        }}))
+        print(
+            json.dumps(
+                {
+                    "hookSpecificOutput": {
+                        "hookEventName": "PreToolUse",
+                        "permissionDecision": "deny",
+                        "permissionDecisionReason": reason,
+                    }
+                }
+            )
+        )
     except Exception:
         return
 
 
 def corpus(prompt_log: str, transcripts: list[str]) -> int:
     prompted = set()
-    for line in Path(prompt_log).read_text(encoding="utf-8", errors="replace").splitlines():
+    for line in (
+        Path(prompt_log).read_text(encoding="utf-8", errors="replace").splitlines()
+    ):
         parts = line.split("\t")
         if len(parts) >= 6 and parts[4] in TOOLS:
             prompted.add((parts[4], parts[5].strip()))
     rules = load_rules(str(Path.cwd()))
     uses, blocked = {}, set()
     for transcript in transcripts:
-        for raw in Path(transcript).read_text(encoding="utf-8", errors="replace").splitlines():
+        for raw in (
+            Path(transcript).read_text(encoding="utf-8", errors="replace").splitlines()
+        ):
             try:
                 message = json.loads(raw).get("message") or {}
             except ValueError:
@@ -190,9 +210,13 @@ def corpus(prompt_log: str, transcripts: list[str]) -> int:
         if (tool, command) in prompted:
             (catches if refused else misses).append((tool, command))
         elif refused:
-            false_blocks.append((tool, command, unmatched_segments(tool, command, rules)))
-    print(f"commands {len(seen)}  prompted {len(catches) + len(misses)}  caught {len(catches)}  "
-          f"missed {len(misses)}  false_blocks {len(false_blocks)}")
+            false_blocks.append(
+                (tool, command, unmatched_segments(tool, command, rules))
+            )
+    print(
+        f"commands {len(seen)}  prompted {len(catches) + len(misses)}  caught {len(catches)}  "
+        f"missed {len(misses)}  false_blocks {len(false_blocks)}"
+    )
     for tool, _command, segments in false_blocks:
         print(f"FALSE\t{tool}\t{segments[0][:140]}")
     for tool, command in misses:

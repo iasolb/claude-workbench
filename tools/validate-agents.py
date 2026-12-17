@@ -1,8 +1,7 @@
 """Validate the public subagent definition files."""
 
-from pathlib import Path
 import tempfile
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 AGENTS = ROOT / "agents"
@@ -11,7 +10,14 @@ ADDED = {"intake", "fast-lane", "cleanup-crew", "pathfinder"}
 # Retired personas kept as one-line pointers (agents/README.md). Declared by
 # name, never inferred from a file's shape: an agent that lost its tools line
 # by accident must still fail.
-POINTERS = {"intake", "cleanup-crew", "pathfinder", "judge", "lane-lander", "lane-tender"}
+POINTERS = {
+    "intake",
+    "cleanup-crew",
+    "pathfinder",
+    "judge",
+    "lane-lander",
+    "lane-tender",
+}
 POINTER_TARGET = "commands/quarterback.md"
 
 
@@ -74,7 +80,8 @@ def self_test():
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "fixture.md"
         path.write_text(
-            "---\nname: fixture\ndescription: test\ntools: Read\nmodel: sonnet\n---\n" + "x" * 200,
+            "---\nname: fixture\ndescription: test\ntools: Read\nmodel: sonnet\n---\n"
+            + "x" * 200,
             encoding="utf-8",
         )
         validate(path)
@@ -85,18 +92,29 @@ def self_test():
         )
         validate(path)
         path.write_text(
-            "---\nname: fixture\ndescription: test\ntools: Read\nmodel: sonnet\njunk\n---\n" + "x" * 200,
+            "---\nname: fixture\ndescription: test\ntools: Read\nmodel: sonnet\njunk\n---\n"
+            + "x" * 200,
             encoding="utf-8",
         )
         assert rejects(path), "a non-comment line without a colon is still invalid"
         pointer = "---\nname: fixture\ndescription: retired\n---\n\nPointer: see commands/quarterback.md.\n"
         path.write_text(pointer, encoding="utf-8")
         validate(path, pointers={"fixture"})
-        assert rejects(path, pointers=set()), "an undeclared pointer is an agent missing its tools"
-        path.write_text(pointer.replace("commands/quarterback.md", "nowhere"), encoding="utf-8")
-        assert rejects(path, pointers={"fixture"}), "a pointer must name where it points"
-        path.write_text(pointer.replace("retired\n", "retired\ntools: Read\n"), encoding="utf-8")
-        assert rejects(path, pointers={"fixture"}), "a pointer that declares tools would run as an agent"
+        assert rejects(path, pointers=set()), (
+            "an undeclared pointer is an agent missing its tools"
+        )
+        path.write_text(
+            pointer.replace("commands/quarterback.md", "nowhere"), encoding="utf-8"
+        )
+        assert rejects(path, pointers={"fixture"}), (
+            "a pointer must name where it points"
+        )
+        path.write_text(
+            pointer.replace("retired\n", "retired\ntools: Read\n"), encoding="utf-8"
+        )
+        assert rejects(path, pointers={"fixture"}), (
+            "a pointer that declares tools would run as an agent"
+        )
 
 
 def main():

@@ -69,14 +69,19 @@ def _self_test() -> int:
             "MACHINE_BRANCH=primary\nSYNC_BRANCHES=secondary,tertiary\n",
             encoding="utf-8",
         )
-        want(repo_root(conf) == Path("/workspace/project"), "configured repository is read")
+        want(
+            repo_root(conf) == Path("/workspace/project"),
+            "configured repository is read",
+        )
         want(machine_branch(conf) == "primary", "configured branch is read")
         want(sync_branches(conf) == ["secondary", "tertiary"], "branch list is split")
         want("# comment" not in str(read_conf(conf)), "comments are ignored")
         missing = root / "missing.conf"
         want(read_conf(missing) == {}, "missing config is an empty mapping")
-        want(repo_root(missing) == Path(__file__).resolve().parent.parent,
-             "missing config falls back to this checkout")
+        want(
+            repo_root(missing) == Path(__file__).resolve().parent.parent,
+            "missing config falls back to this checkout",
+        )
         want(sync_branches(missing) == [], "missing branch list is empty")
         empty = root / "empty.conf"
         empty.write_text("SYNC_BRANCHES=\n", encoding="utf-8")

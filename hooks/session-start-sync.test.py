@@ -22,8 +22,11 @@ from pathlib import Path
 
 # `--hook <path>` points it at another copy, which is how it was proven red
 # against the pre-2026-10-11 hook (4 of 10 failed).
-HOOK = (Path(sys.argv[sys.argv.index("--hook") + 1]) if "--hook" in sys.argv
-        else Path(__file__).resolve().parent / "session-start-sync.ps1")
+HOOK = (
+    Path(sys.argv[sys.argv.index("--hook") + 1])
+    if "--hook" in sys.argv
+    else Path(__file__).resolve().parent / "session-start-sync.ps1"
+)
 PASS = 0
 FAIL = 0
 
@@ -48,8 +51,18 @@ def git(repo: Path, *args: str) -> str:
 def run_hook(conf: Path) -> str:
     env = dict(os.environ, WORKBENCH_CONF=str(conf))
     out = subprocess.run(
-        ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(HOOK)],
-        capture_output=True, text=True, env=env, timeout=120,
+        [
+            "powershell.exe",
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            str(HOOK),
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=120,
     )
     return out.stdout + out.stderr
 
@@ -63,8 +76,11 @@ def main() -> int:
         origin = tmp / "origin.git"
         repo = tmp / "repo"
         subprocess.run(["git", "init", "-q", "--bare", str(origin)], check=True)
-        subprocess.run(["git", "clone", "-q", str(origin), str(repo)], check=True,
-                       capture_output=True)
+        subprocess.run(
+            ["git", "clone", "-q", str(origin), str(repo)],
+            check=True,
+            capture_output=True,
+        )
         git(repo, "config", "user.email", "t@t")
         git(repo, "config", "user.name", "t")
         (repo / "automation").mkdir()
@@ -81,33 +97,60 @@ def main() -> int:
             f"REPO_PATH={repo}\nMACHINE_BRANCH=windows\nSYNC_BRANCHES=windows\n"
         )
 
-        print("=== 1. DISCRIMINATION: a real leftover alone is reported, never committed ===")
+        print(
+            "=== 1. DISCRIMINATION: a real leftover alone is reported, never committed ==="
+        )
         (repo / "notes.md").write_text("notes\nhuman edit\n")
         head = git(repo, "rev-parse", "HEAD")
         out = run_hook(conf)
         want("no auto-commit for a real leftover", "auto-committed" not in out, out)
         want("HEAD unchanged", git(repo, "rev-parse", "HEAD") == head)
-        want("the leftover is still reported", "left from a previous session" in out, out)
+        want(
+            "the leftover is still reported", "left from a previous session" in out, out
+        )
 
-        print("=== 2. row files are committed by pathspec, beside a staged real leftover ===")
+        print(
+            "=== 2. row files are committed by pathspec, beside a staged real leftover ==="
+        )
         with open(repo / "automation" / "driver-errors.csv", "a") as f:
             f.write("c,d\n")
         (repo / "reports" / "go" / "new.md").write_text("new\n")
         git(repo, "add", "notes.md")
         head = git(repo, "rev-parse", "HEAD")
         out = run_hook(conf)
-        want("says it auto-committed 2 files",
-             "auto-committed 2 machine-written row file(s)" in out, out)
+        want(
+            "says it auto-committed 2 files",
+            "auto-committed 2 machine-written row file(s)" in out,
+            out,
+        )
         want("a new commit exists", git(repo, "rev-parse", "HEAD") != head)
-        changed = set(git(repo, "show", "--name-only", "--pretty=format:", "HEAD").split())
-        want("commit holds the modified row file", "automation/driver-errors.csv" in changed,
-             str(changed))
-        want("commit holds the untracked go report", "reports/go/new.md" in changed,
-             str(changed))
-        want("staged notes.md did NOT ride along", "notes.md" not in changed, str(changed))
-        want("the real leftover is still reported", "left from a previous session" in out, out)
-        want("the row commit was pushed",
-             git(repo, "rev-parse", "HEAD") == git(repo, "rev-parse", "origin/windows"))
+        changed = set(
+            git(repo, "show", "--name-only", "--pretty=format:", "HEAD").split()
+        )
+        want(
+            "commit holds the modified row file",
+            "automation/driver-errors.csv" in changed,
+            str(changed),
+        )
+        want(
+            "commit holds the untracked go report",
+            "reports/go/new.md" in changed,
+            str(changed),
+        )
+        want(
+            "staged notes.md did NOT ride along",
+            "notes.md" not in changed,
+            str(changed),
+        )
+        want(
+            "the real leftover is still reported",
+            "left from a previous session" in out,
+            out,
+        )
+        want(
+            "the row commit was pushed",
+            git(repo, "rev-parse", "HEAD") == git(repo, "rev-parse", "origin/windows"),
+        )
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print(f"\nassertions: {PASS} passed, {FAIL} failed")

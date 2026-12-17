@@ -61,8 +61,12 @@ def home_pattern(home: str) -> re.Pattern[str]:
     posix = home.replace("\\", "/")
     spellings = {home, posix, home.replace("\\", "\\\\")}
     if re.match(r"^[A-Za-z]:/", posix):
-        spellings.add(f"/{posix[0].lower()}{posix[2:]}")  # Git Bash: the drive as a first segment
-    alternation = "|".join(re.escape(s) for s in sorted(spellings, key=len, reverse=True))
+        spellings.add(
+            f"/{posix[0].lower()}{posix[2:]}"
+        )  # Git Bash: the drive as a first segment
+    alternation = "|".join(
+        re.escape(s) for s in sorted(spellings, key=len, reverse=True)
+    )
     return re.compile(alternation, re.IGNORECASE)
 
 
@@ -91,10 +95,18 @@ def scrub(value, pattern: re.Pattern[str]):
 def leaks(text: str, pattern: re.Pattern[str], username: str) -> list[str]:
     """Lines of the serialised notebook still carrying the home path or the
     bare username. Empty means clean."""
-    word = re.compile(rf"(?<![A-Za-z0-9]){re.escape(username)}(?![A-Za-z0-9])",
-                      re.IGNORECASE) if username else None
-    return [ln.strip()[:120] for ln in text.splitlines()
-            if pattern.search(ln) or (word and word.search(ln))]
+    word = (
+        re.compile(
+            rf"(?<![A-Za-z0-9]){re.escape(username)}(?![A-Za-z0-9])", re.IGNORECASE
+        )
+        if username
+        else None
+    )
+    return [
+        ln.strip()[:120]
+        for ln in text.splitlines()
+        if pattern.search(ln) or (word and word.search(ln))
+    ]
 
 
 def scrub_notebook(nb: dict, pattern: re.Pattern[str]) -> int:
@@ -113,8 +125,12 @@ def execute(path: Path, cwd: Path, timeout: int):
     from nbclient import NotebookClient
 
     nb = nbformat.read(str(path), as_version=4)
-    NotebookClient(nb, timeout=timeout, record_timing=False,
-                   resources={"metadata": {"path": str(cwd)}}).execute()
+    NotebookClient(
+        nb,
+        timeout=timeout,
+        record_timing=False,
+        resources={"metadata": {"path": str(cwd)}},
+    ).execute()
     return nb
 
 
@@ -123,9 +139,15 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--self-test", action="store_true")
     ap.add_argument("notebook", nargs="?")
     ap.add_argument("--env-file")
-    ap.add_argument("--src", action="append", default=[],
-                    help="a source directory to put first on the kernel's PYTHONPATH")
-    ap.add_argument("--cwd", help="the kernel's working directory (default: the notebook's)")
+    ap.add_argument(
+        "--src",
+        action="append",
+        default=[],
+        help="a source directory to put first on the kernel's PYTHONPATH",
+    )
+    ap.add_argument(
+        "--cwd", help="the kernel's working directory (default: the notebook's)"
+    )
     ap.add_argument("--timeout", type=int, default=900, help="seconds per cell")
     a = ap.parse_args(argv)
     if a.self_test:
@@ -153,35 +175,46 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         loaded = read_env(env_path.read_text(encoding="utf-8"))
         os.environ.update(loaded)
-        print(f"run-notebook: {len(loaded)} key(s) from the env file: {', '.join(sorted(loaded))}")
+        print(
+            f"run-notebook: {len(loaded)} key(s) from the env file: {', '.join(sorted(loaded))}"
+        )
     if a.src:
         parts = [str(Path(s).resolve()) for s in a.src]
         if os.environ.get("PYTHONPATH"):
             parts.append(os.environ["PYTHONPATH"])
         os.environ["PYTHONPATH"] = os.pathsep.join(parts)
-        print(f"run-notebook: kernel imports first from {', '.join(parts[:len(a.src)])}")
+        print(
+            f"run-notebook: kernel imports first from {', '.join(parts[: len(a.src)])}"
+        )
 
     try:
         nb = execute(path, cwd, a.timeout)
-    except Exception as exc:  # nbclient's CellExecutionError, or a kernel that never started
+    except (
+        Exception
+    ) as exc:  # nbclient's CellExecutionError, or a kernel that never started
         print(f"run-notebook: a cell FAILED, {path.name} left untouched:\n{exc}")
         return 1
 
     pattern = home_pattern(str(Path.home()))
     replaced = scrub_notebook(nb, pattern)
     import nbformat
+
     text = nbformat.writes(nb)
     found = leaks(text, pattern, Path.home().name)
     if found:
-        print(f"run-notebook: REFUSED to write, the home path survived the scrub in "
-              f"{len(found)} line(s):")
+        print(
+            f"run-notebook: REFUSED to write, the home path survived the scrub in "
+            f"{len(found)} line(s):"
+        )
         for ln in found[:10]:
             print(f"  {ln}")
         return 3
     path.write_text(text, encoding="utf-8")
     cells = sum(1 for c in nb.cells if c.cell_type == "code")
-    print(f"run-notebook: {path.name}: {cells} code cell(s) executed, "
-          f"{replaced} home path(s) scrubbed, written")
+    print(
+        f"run-notebook: {path.name}: {cells} code cell(s) executed, "
+        f"{replaced} home path(s) scrubbed, written"
+    )
     return 0
 
 
@@ -196,9 +229,13 @@ def self_test() -> int:
         else:
             print(f"self-test FAIL: {label}")
 
-    env = read_env("# keys\nFRED_API_KEY=abc123\n\nexport CENSUS_API_KEY = \"q w\"\njunk\n=nokey\n")
-    want("a .env gives its keys, comments, blanks, junk and keyless lines skipped",
-         env == {"FRED_API_KEY": "abc123", "CENSUS_API_KEY": "q w"})
+    env = read_env(
+        '# keys\nFRED_API_KEY=abc123\n\nexport CENSUS_API_KEY = "q w"\njunk\n=nokey\n'
+    )
+    want(
+        "a .env gives its keys, comments, blanks, junk and keyless lines skipped",
+        env == {"FRED_API_KEY": "abc123", "CENSUS_API_KEY": "q w"},
+    )
 
     # A fixture home, built from parts so no machine path sits in this file.
     home = "\\".join(("C:", "Users", "someone"))
@@ -209,53 +246,100 @@ def self_test() -> int:
     # 2026-10-17, under the fixture home.
     saved = f"\n  Saved → {home}\\Documents\\otter-practice\\data\\states.pkl\n"
     got, n = scrub(saved, pat)
-    want("the save path loses its home directory",
-         got == "\n  Saved → ~\\Documents\\otter-practice\\data\\states.pkl\n" and n == 1)
-    for spelling in (f"{posix}/x", f"{home.lower()[:-7]}SOMEONE\\x", f"{doubled}\\\\x",
-                     f"/c{posix[2:]}/x"):
+    want(
+        "the save path loses its home directory",
+        got == "\n  Saved → ~\\Documents\\otter-practice\\data\\states.pkl\n"
+        and n == 1,
+    )
+    for spelling in (
+        f"{posix}/x",
+        f"{home.lower()[:-7]}SOMEONE\\x",
+        f"{doubled}\\\\x",
+        f"/c{posix[2:]}/x",
+    ):
         got, n = scrub(spelling, pat)
-        want(f"the spelling {spelling!r} is scrubbed", n == 1 and "someone" not in got.lower())
+        want(
+            f"the spelling {spelling!r} is scrubbed",
+            n == 1 and "someone" not in got.lower(),
+        )
     got, n = scrub(f"{home}else\\x and plain text", pat)
     want("only the home directory is a match, so a longer name is counted once", n == 1)
     got, n = scrub("nothing personal here", pat)
-    want("text with no home path is untouched", got == "nothing personal here" and n == 0)
+    want(
+        "text with no home path is untouched", got == "nothing personal here" and n == 0
+    )
 
-    nb = {"cells": [
-        {"cell_type": "markdown", "source": f"{home} in prose"},
-        {"cell_type": "code", "source": "x", "outputs": [
-            {"output_type": "stream", "name": "stdout", "text": ["a\n", f"Saved -> {home}\\d.csv\n"]},
-            {"output_type": "execute_result", "data": {"text/plain": [f"'{doubled}\\\\d'"]}},
-            {"output_type": "error", "traceback": [f"File {posix}/site.py"]},
-        ]},
-    ]}
-    want("stream text, a repr in text/plain and a traceback are all scrubbed",
-         scrub_notebook(nb, pat) == 3)
+    nb = {
+        "cells": [
+            {"cell_type": "markdown", "source": f"{home} in prose"},
+            {
+                "cell_type": "code",
+                "source": "x",
+                "outputs": [
+                    {
+                        "output_type": "stream",
+                        "name": "stdout",
+                        "text": ["a\n", f"Saved -> {home}\\d.csv\n"],
+                    },
+                    {
+                        "output_type": "execute_result",
+                        "data": {"text/plain": [f"'{doubled}\\\\d'"]},
+                    },
+                    {"output_type": "error", "traceback": [f"File {posix}/site.py"]},
+                ],
+            },
+        ]
+    }
+    want(
+        "stream text, a repr in text/plain and a traceback are all scrubbed",
+        scrub_notebook(nb, pat) == 3,
+    )
+
     class Node(dict):
         """Stands in for nbformat's NotebookNode, a dict subclass."""
+
     node = Node(output_type="stream", text=f"{home}\\x")
     got, n = scrub([node], pat)
-    want("an output keeps its own container type through the scrub",
-         type(got[0]) is Node and got[0]["text"] == "~\\x" and n == 1)
-    want("markdown is not an output and is left for the leak check",
-         nb["cells"][0]["source"] == f"{home} in prose")
+    want(
+        "an output keeps its own container type through the scrub",
+        type(got[0]) is Node and got[0]["text"] == "~\\x" and n == 1,
+    )
+    want(
+        "markdown is not an output and is left for the leak check",
+        nb["cells"][0]["source"] == f"{home} in prose",
+    )
     serial = json.dumps(nb, indent=1)
-    want("the leak check finds the home path left in prose", len(leaks(serial, pat, "someone")) == 1)
+    want(
+        "the leak check finds the home path left in prose",
+        len(leaks(serial, pat, "someone")) == 1,
+    )
     elsewhere = home_pattern(home.replace("someone", "nobody"))
-    want("the leak check finds a bare username too",
-         leaks("pytest-of-someone/tmp", elsewhere, "someone") != [])
-    want("the leak check does not fire on a word that merely contains the name",
-         leaks("someoneelse", elsewhere, "someone") == [])
+    want(
+        "the leak check finds a bare username too",
+        leaks("pytest-of-someone/tmp", elsewhere, "someone") != [],
+    )
+    want(
+        "the leak check does not fire on a word that merely contains the name",
+        leaks("someoneelse", elsewhere, "someone") == [],
+    )
 
     with tempfile.TemporaryDirectory() as tmp:
         bad = Path(tmp) / "notes.txt"
         bad.write_text("x", encoding="utf-8")
-        want("a file that is not a notebook is refused before anything runs", main([str(bad)]) == 2)
+        want(
+            "a file that is not a notebook is refused before anything runs",
+            main([str(bad)]) == 2,
+        )
         nbfile = Path(tmp) / "n.ipynb"
         nbfile.write_text("{}", encoding="utf-8")
-        want("a missing env file is refused before anything runs",
-             main([str(nbfile), "--env-file", str(Path(tmp) / "absent.env")]) == 2)
-        want("a missing source directory is refused before anything runs",
-             main([str(nbfile), "--src", str(Path(tmp) / "absent")]) == 2)
+        want(
+            "a missing env file is refused before anything runs",
+            main([str(nbfile), "--env-file", str(Path(tmp) / "absent.env")]) == 2,
+        )
+        want(
+            "a missing source directory is refused before anything runs",
+            main([str(nbfile), "--src", str(Path(tmp) / "absent")]) == 2,
+        )
 
     print(f"run-notebook self-test: {passed}/{total} checks passed")
     return 0 if passed == total else 1

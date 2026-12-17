@@ -28,6 +28,7 @@ def resolve_password() -> str | None:
         return value.strip()
     try:
         import winreg
+
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as key:
             value, _ = winreg.QueryValueEx(key, "OPENCODE_SERVER_PASSWORD")
             return value.strip()
@@ -37,7 +38,9 @@ def resolve_password() -> str | None:
 
 def tally(messages: list[dict]) -> tuple[dict[str, int], float, str | None]:
     """Return assistant token totals, reported cost, and any model error."""
-    totals = {key: 0 for key in ("input", "output", "reasoning", "cache_read", "cache_write")}
+    totals = {
+        key: 0 for key in ("input", "output", "reasoning", "cache_read", "cache_write")
+    }
     cost = 0.0
     model_error = None
     for entry in messages:
@@ -59,7 +62,11 @@ def tally(messages: list[dict]) -> tuple[dict[str, int], float, str | None]:
 
 def never_reached_model(totals: dict[str, int], cost: float) -> bool:
     """Detect a run with no usage and no reported cost."""
-    return cost == 0.0 and totals.get("input", 0) == 0 and totals.get("cache_write", 0) == 0
+    return (
+        cost == 0.0
+        and totals.get("input", 0) == 0
+        and totals.get("cache_write", 0) == 0
+    )
 
 
 def self_test() -> int:
@@ -73,23 +80,39 @@ def self_test() -> int:
         if not condition:
             failures.append(label)
 
-    sample = [{"info": {"role": "assistant", "cost": 0.5,
-                        "tokens": {"input": 3, "output": 5,
-                                   "cache": {"read": 2, "write": 7}}}}]
+    sample = [
+        {
+            "info": {
+                "role": "assistant",
+                "cost": 0.5,
+                "tokens": {"input": 3, "output": 5, "cache": {"read": 2, "write": 7}},
+            }
+        }
+    ]
     totals, cost, error = tally(sample)
     want("cache-write tokens are included", totals["cache_write"] == 7)
-    want("prompt tokens sum input and cache-write", totals["input"] + totals["cache_write"] == 10)
+    want(
+        "prompt tokens sum input and cache-write",
+        totals["input"] + totals["cache_write"] == 10,
+    )
     want("reported cost is returned", cost == 0.5)
     want("a clean response has no error", error is None)
     mixed = [{"info": {"role": "user", "tokens": {"input": 90}}}, sample[0]]
     want("user tokens are excluded", tally(mixed)[0]["input"] == 3)
     want("missing usage fields safely read as zero", tally([{}])[1] == 0.0)
-    want("an assistant error is retained", tally([{"info": {"role": "assistant",
-                                                                "error": {"name": "SampleError"}}}])[2]
-         is not None)
-    want("zero usage is distinguished", never_reached_model({"input": 0, "cache_write": 0}, 0.0))
-    want("a zero-cost run with tokens is valid",
-         not never_reached_model({"input": 5, "cache_write": 0}, 0.0))
+    want(
+        "an assistant error is retained",
+        tally([{"info": {"role": "assistant", "error": {"name": "SampleError"}}}])[2]
+        is not None,
+    )
+    want(
+        "zero usage is distinguished",
+        never_reached_model({"input": 0, "cache_write": 0}, 0.0),
+    )
+    want(
+        "a zero-cost run with tokens is valid",
+        not never_reached_model({"input": 5, "cache_write": 0}, 0.0),
+    )
     print(f"drive self-test: {checks - len(failures)}/{checks} assertions passed")
     for failure in failures:
         print(f"FAIL: {failure}")
@@ -144,10 +167,15 @@ def main() -> int:
     def send() -> None:
         try:
             outcome["response"] = call(
-                "POST", f"/session/{session_id}/message",
-                {"model": {"providerID": provider, "modelID": model_id},
-                 "agent": args.agent, "parts": [{"type": "text", "text": args.task}]},
-                timeout=args.cap + 120)
+                "POST",
+                f"/session/{session_id}/message",
+                {
+                    "model": {"providerID": provider, "modelID": model_id},
+                    "agent": args.agent,
+                    "parts": [{"type": "text", "text": args.task}],
+                },
+                timeout=args.cap + 120,
+            )
         except Exception as exc:
             outcome["error"] = str(exc)
 
@@ -162,7 +190,9 @@ def main() -> int:
         except Exception:
             pass
     wall = round(time.time() - started, 1)
-    totals = {key: 0 for key in ("input", "output", "reasoning", "cache_read", "cache_write")}
+    totals = {
+        key: 0 for key in ("input", "output", "reasoning", "cache_read", "cache_write")
+    }
     cost = 0.0
     model_error = None
     try:
@@ -170,15 +200,22 @@ def main() -> int:
     except Exception as exc:
         print(f"could not read messages back: {exc}")
     result = {
-        "session_id": session_id, "model": args.model, "agent": args.agent,
-        "wall_seconds": wall, "timed_out": timed_out,
-        "error": outcome.get("error"), "model_error": model_error,
+        "session_id": session_id,
+        "model": args.model,
+        "agent": args.agent,
+        "wall_seconds": wall,
+        "timed_out": timed_out,
+        "error": outcome.get("error"),
+        "model_error": model_error,
         "cost_reported_by_api": round(cost, 6),
-        "prompt_tokens_total": totals["input"] + totals["cache_write"], **totals,
+        "prompt_tokens_total": totals["input"] + totals["cache_write"],
+        **totals,
     }
     print(json.dumps(result, indent=2))
     if never_reached_model(totals, cost):
-        print("WARNING: zero tokens and zero cost; the request may not have reached the model.")
+        print(
+            "WARNING: zero tokens and zero cost; the request may not have reached the model."
+        )
         return 3
     return 0
 

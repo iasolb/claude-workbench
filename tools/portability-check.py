@@ -55,8 +55,10 @@ TOOLS = Path(__file__).resolve().parent
 # Defaults are environment-configurable for installations that use another
 # interpreter or repository location.
 INTERPRETER_PATH = str(
-    Path(os.environ.get("INTERPRETER_PATH", "")) if os.environ.get("INTERPRETER_PATH")
-    else Path.home() / ".local" / "bin" / "python")
+    Path(os.environ.get("INTERPRETER_PATH", ""))
+    if os.environ.get("INTERPRETER_PATH")
+    else Path.home() / ".local" / "bin" / "python"
+)
 
 # Check 1 exemptions, an explicit NAMED list, never a pattern match:
 #   machinelib.py        its interpreter() fallback IS this path.
@@ -77,8 +79,14 @@ INTERPRETER_PATH = str(
 #
 # ADDED 2026-09-16, when this check was first read. All three are the same
 # species as why-failed.py: a literal that is DATA, not a dependency.
-CHECK1_EXEMPT = {"machinelib.py", "portability-check.py", "why-failed.py",
-                 "gatelib.py", "drive-lane.py", "memdb.py"}
+CHECK1_EXEMPT = {
+    "machinelib.py",
+    "portability-check.py",
+    "why-failed.py",
+    "gatelib.py",
+    "drive-lane.py",
+    "memdb.py",
+}
 
 # Check 2 exemptions. Each is the "what branch is the PC" half of the
 # distinction, never "what branch does THIS machine own":
@@ -110,8 +118,9 @@ CHECK2_EXEMPT = {
 
 DEFAULT_MEMORY_BANK_ROOT = str(
     Path(os.environ.get("MEMORY_BANK_DEFAULT_ROOT", ""))
-    if os.environ.get("MEMORY_BANK_DEFAULT_ROOT") else
-    Path.home() / ".local" / "share" / "memory-bank")
+    if os.environ.get("MEMORY_BANK_DEFAULT_ROOT")
+    else Path.home() / ".local" / "share" / "memory-bank"
+)
 
 # Check 4 exemptions. Each is a legitimate home for a machine-specific root
 # literal, an explicit NAMED list, never a pattern match:
@@ -175,7 +184,8 @@ def check4(root):
         text = _read(path).replace("\\\\", "\\")
         if ROOT_LITERAL_RE.search(text):
             findings.append(
-                f"{path.name}: contains a hardcoded memory-bank root literal")
+                f"{path.name}: contains a hardcoded memory-bank root literal"
+            )
     return findings
 
 
@@ -238,8 +248,14 @@ def check0(root):
             findings.append(
                 "%s:%d: does not parse on Python %d.%d (%s), so this tool "
                 "cannot run on every machine"
-                % (path.name, exc.lineno or 1, sys.version_info.major,
-                   sys.version_info.minor, exc.msg))
+                % (
+                    path.name,
+                    exc.lineno or 1,
+                    sys.version_info.major,
+                    sys.version_info.minor,
+                    exc.msg,
+                )
+            )
     return findings
 
 
@@ -251,37 +267,46 @@ def check2(root):
             continue
         tree = _tree(path)
         if tree is None:
-            continue           # check0 owns the parse failure; no double count
+            continue  # check0 owns the parse failure; no double count
         for node in ast.walk(tree):
             if isinstance(node, ast.Return) and _is_windows_const(node.value):
-                findings.append(f"{path.name}:{node.lineno}: returns the bare "
-                                f"string 'windows' as a branch value")
+                findings.append(
+                    f"{path.name}:{node.lineno}: returns the bare "
+                    f"string 'windows' as a branch value"
+                )
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 args = node.args.args
                 defaults = node.args.defaults
-                for arg, default in zip(args[len(args) - len(defaults):],
-                                        defaults):
-                    if (_is_windows_const(default)
-                            and ("branch" in arg.arg.lower()
-                                 or "base" in arg.arg.lower())):
+                for arg, default in zip(args[len(args) - len(defaults) :], defaults):  # noqa: B905
+                    if _is_windows_const(default) and (
+                        "branch" in arg.arg.lower() or "base" in arg.arg.lower()
+                    ):
                         findings.append(
                             f"{path.name}:{node.lineno}: parameter "
                             f"'{arg.arg}' defaults to the bare string "
-                            f"'windows'")
+                            f"'windows'"
+                        )
             if isinstance(node, ast.Assign):
                 for target in node.targets:
-                    if (isinstance(target, ast.Name)
-                            and "branch" in target.id.lower()
-                            and _is_windows_const(node.value)):
+                    if (
+                        isinstance(target, ast.Name)
+                        and "branch" in target.id.lower()
+                        and _is_windows_const(node.value)
+                    ):
                         findings.append(
                             f"{path.name}:{node.lineno}: assigns the bare "
-                            f"string 'windows' to '{target.id}'")
-            if (isinstance(node, ast.AnnAssign)
-                    and isinstance(node.target, ast.Name)
-                    and "branch" in node.target.id.lower()
-                    and _is_windows_const(node.value)):
-                findings.append(f"{path.name}:{node.lineno}: assigns the bare "
-                                f"string 'windows' to '{node.target.id}'")
+                            f"string 'windows' to '{target.id}'"
+                        )
+            if (
+                isinstance(node, ast.AnnAssign)
+                and isinstance(node.target, ast.Name)
+                and "branch" in node.target.id.lower()
+                and _is_windows_const(node.value)
+            ):
+                findings.append(
+                    f"{path.name}:{node.lineno}: assigns the bare "
+                    f"string 'windows' to '{node.target.id}'"
+                )
     return findings
 
 
@@ -298,13 +323,17 @@ def check3(root):
     for path in sorted(Path(root).glob("*.py")):
         tree = _tree(path)
         if tree is None:
-            continue           # check0 owns the parse failure; no double count
+            continue  # check0 owns the parse failure; no double count
         for node in tree.body:
-            if (isinstance(node, ast.AnnAssign)
-                    and node.annotation is not None
-                    and _has_union(node.annotation)):
-                findings.append(f"{path.name}:{node.lineno}: module-level "
-                                f"annotation uses a PEP-604 union")
+            if (
+                isinstance(node, ast.AnnAssign)
+                and node.annotation is not None
+                and _has_union(node.annotation)
+            ):
+                findings.append(
+                    f"{path.name}:{node.lineno}: module-level "
+                    f"annotation uses a PEP-604 union"
+                )
     return findings
 
 
@@ -313,8 +342,9 @@ def _load_machinelib():
     executes the module, which is safe: machinelib has no side effects at
     import. Loaded by path because the self-test must prove the shipped
     resolver runs, not a copy that could drift."""
-    spec = importlib.util.spec_from_file_location("_machinelib_under_test",
-                                                  TOOLS / "machinelib.py")
+    spec = importlib.util.spec_from_file_location(
+        "_machinelib_under_test", TOOLS / "machinelib.py"
+    )
     if spec is None or spec.loader is None:
         raise RuntimeError("cannot load tools/machinelib.py")
     mod = importlib.util.module_from_spec(spec)
@@ -353,31 +383,42 @@ def self_test():
         saved_env = os.environ.pop("MEMORY_BANK_ROOT", None)
         try:
             got = mod.memory_bank_root()
-            check(got == repo,
-                  "resolver: expected the repository containing the script "
-                  "(%s), got %s" % (repo, got))
+            check(
+                got == repo,
+                "resolver: expected the repository containing the script "
+                "(%s), got %s" % (repo, got),
+            )
 
             override = d0 / "override"
             os.environ["MEMORY_BANK_ROOT"] = str(override)
             got = mod.memory_bank_root()
-            check(got == override,
-                  "resolver: expected the $MEMORY_BANK_ROOT override (%s), "
-                  "got %s" % (override, got))
+            check(
+                got == override,
+                "resolver: expected the $MEMORY_BANK_ROOT override (%s), "
+                "got %s" % (override, got),
+            )
             os.environ.pop("MEMORY_BANK_ROOT", None)
 
             mod.__file__ = str(d0 / "nowhere" / "script.py")
             with warnings.catch_warnings(record=True) as caught:
                 warnings.simplefilter("always")
                 got = mod.memory_bank_root()
-            check(got == mod.DEFAULT_MEMORY_BANK_ROOT,
-                  "resolver: expected the configured fallback path, got %s" % got)
-            check(any(issubclass(w.category, RuntimeWarning) for w in caught),
-                  "resolver: the configured fallback was returned SILENTLY, with no "
-                  "warning")
+            check(
+                got == mod.DEFAULT_MEMORY_BANK_ROOT,
+                "resolver: expected the configured fallback path, got %s" % got,
+            )
+            check(
+                any(issubclass(w.category, RuntimeWarning) for w in caught),
+                "resolver: the configured fallback was returned SILENTLY, with no "
+                "warning",
+            )
             try:
                 mod.memory_bank_root(strict=True)
-                check(False, "resolver: strict=True should raise RuntimeError "
-                             "on the fallback, it returned instead")
+                check(
+                    False,
+                    "resolver: strict=True should raise RuntimeError "
+                    "on the fallback, it returned instead",
+                )
             except RuntimeError:
                 pass
         finally:
@@ -389,63 +430,83 @@ def self_test():
         # ---- check 1: the configured interpreter literal ----
         d1 = base / "one"
         d1.mkdir()
-        (d1 / "ok.py").write_text("import sys\nPYTHON = sys.executable\n",
-                                  encoding="utf-8")
+        (d1 / "ok.py").write_text(
+            "import sys\nPYTHON = sys.executable\n", encoding="utf-8"
+        )
         bad1 = d1 / "bad.py"
         bad1.write_text('PYTHON = r"%s"\n' % INTERPRETER_PATH, encoding="utf-8")
         hits = check1(d1)
-        check(any("bad.py" in h for h in hits),
-              "check 1: a file containing the configured interpreter literal was NOT "
-              "flagged")
-        check(len(hits) == 1,
-              "check 1: expected exactly one finding, got %d" % len(hits))
+        check(
+            any("bad.py" in h for h in hits),
+            "check 1: a file containing the configured interpreter literal was NOT "
+            "flagged",
+        )
+        check(
+            len(hits) == 1, "check 1: expected exactly one finding, got %d" % len(hits)
+        )
         bad1.unlink()
-        check(not check1(d1),
-              "check 1: after the literal is removed the scan is green again")
-        (d1 / "machinelib.py").write_text('SYSTEM_PYTHON = r"%s"\n' % INTERPRETER_PATH,
-                                          encoding="utf-8")
-        check(not check1(d1),
-              "check 1: a file on the exemption list keeps its literal "
-              "unflagged")
+        check(
+            not check1(d1),
+            "check 1: after the literal is removed the scan is green again",
+        )
+        (d1 / "machinelib.py").write_text(
+            'SYSTEM_PYTHON = r"%s"\n' % INTERPRETER_PATH, encoding="utf-8"
+        )
+        check(
+            not check1(d1),
+            "check 1: a file on the exemption list keeps its literal unflagged",
+        )
 
         # ---- check 2: "windows" as a branch value ----
         d2 = base / "two"
         d2.mkdir()
         bad_return = d2 / "bad-return.py"
-        bad_return.write_text('def f():\n    return "windows"\n',
-                              encoding="utf-8")
+        bad_return.write_text('def f():\n    return "windows"\n', encoding="utf-8")
         hits = check2(d2)
-        check(any("bad-return.py" in h and "returns" in h for h in hits),
-              "check 2: a bare `return \"windows\"` was NOT flagged")
+        check(
+            any("bad-return.py" in h and "returns" in h for h in hits),
+            'check 2: a bare `return "windows"` was NOT flagged',
+        )
         bad_return.unlink()
 
         bad_default = d2 / "bad-default.py"
-        bad_default.write_text('def count(lane_dir, base="windows"):\n'
-                               "    return 0\n", encoding="utf-8")
+        bad_default.write_text(
+            'def count(lane_dir, base="windows"):\n    return 0\n', encoding="utf-8"
+        )
         hits = check2(d2)
-        check(any("bad-default.py" in h and "defaults" in h for h in hits),
-              "check 2: a base-named parameter defaulting to 'windows' was "
-              "NOT flagged")
+        check(
+            any("bad-default.py" in h and "defaults" in h for h in hits),
+            "check 2: a base-named parameter defaulting to 'windows' was NOT flagged",
+        )
         bad_default.unlink()
 
         bad_assign = d2 / "bad-assign.py"
         bad_assign.write_text('BASE_BRANCH = "windows"\n', encoding="utf-8")
         hits = check2(d2)
-        check(any("bad-assign.py" in h and "assigns" in h for h in hits),
-              "check 2: an assignment to a branch-named name was NOT flagged")
+        check(
+            any("bad-assign.py" in h and "assigns" in h for h in hits),
+            "check 2: an assignment to a branch-named name was NOT flagged",
+        )
         bad_assign.unlink()
-        check(not check2(d2),
-              "check 2: with every violation removed the scan is green again")
+        check(
+            not check2(d2),
+            "check 2: with every violation removed the scan is green again",
+        )
 
-        (d2 / "ok-tuple.py").write_text('def f():\n    return PROD_REPO, '
-                                        '"windows"\n', encoding="utf-8")
-        (d2 / "ok-set.py").write_text('PROTECTED_BRANCHES = {"windows", '
-                                      '"mac", "main"}\n', encoding="utf-8")
-        (d2 / "ok-call.py").write_text('git("branch", "-b", "windows")\n',
-                                       encoding="utf-8")
-        check(not check2(d2),
-              "check 2: a tuple return, a set assignment and a call argument "
-              "are NOT the bare-string bug and must not be flagged")
+        (d2 / "ok-tuple.py").write_text(
+            'def f():\n    return PROD_REPO, "windows"\n', encoding="utf-8"
+        )
+        (d2 / "ok-set.py").write_text(
+            'PROTECTED_BRANCHES = {"windows", "mac", "main"}\n', encoding="utf-8"
+        )
+        (d2 / "ok-call.py").write_text(
+            'git("branch", "-b", "windows")\n', encoding="utf-8"
+        )
+        check(
+            not check2(d2),
+            "check 2: a tuple return, a set assignment and a call argument "
+            "are NOT the bare-string bug and must not be flagged",
+        )
 
         # ---- check 3: module-level PEP-604 union ----
         d3 = base / "three"
@@ -453,77 +514,98 @@ def self_test():
         bad_union = d3 / "bad-union.py"
         bad_union.write_text("CLI_GATE: str | None = None\n", encoding="utf-8")
         hits = check3(d3)
-        check(any("bad-union.py" in h for h in hits),
-              "check 3: a module-level `str | None` annotation was NOT "
-              "flagged")
+        check(
+            any("bad-union.py" in h for h in hits),
+            "check 3: a module-level `str | None` annotation was NOT flagged",
+        )
         bad_union.unlink()
-        check(not check3(d3),
-              "check 3: after the union is removed the scan is green again")
+        check(
+            not check3(d3),
+            "check 3: after the union is removed the scan is green again",
+        )
 
-        (d3 / "ok-local.py").write_text("def f():\n"
-                                        "    x: str | None = None\n"
-                                        "    return x\n", encoding="utf-8")
-        (d3 / "ok-class.py").write_text("class C:\n"
-                                        "    x: str | None = None\n",
-                                        encoding="utf-8")
-        (d3 / "ok-optional.py").write_text("from typing import Optional\n"
-                                           "X: Optional[str] = None\n",
-                                           encoding="utf-8")
-        check(not check3(d3),
-              "check 3: a function-local or class-level union, and a "
-              "module-level Optional, are not the import-time bug")
+        (d3 / "ok-local.py").write_text(
+            "def f():\n    x: str | None = None\n    return x\n", encoding="utf-8"
+        )
+        (d3 / "ok-class.py").write_text(
+            "class C:\n    x: str | None = None\n", encoding="utf-8"
+        )
+        (d3 / "ok-optional.py").write_text(
+            "from typing import Optional\nX: Optional[str] = None\n", encoding="utf-8"
+        )
+        check(
+            not check3(d3),
+            "check 3: a function-local or class-level union, and a "
+            "module-level Optional, are not the import-time bug",
+        )
 
         # ---- check 4: a hardcoded memory-bank root literal ----
         d4 = base / "four"
         d4.mkdir()
-        (d4 / "ok.py").write_text('REPO = "<owner>/sample-repo"\n',
-                                  encoding="utf-8")
-        check(not check4(d4),
-              "check 4: a GitHub slug is not a filesystem root and must not "
-              "be flagged")
+        (d4 / "ok.py").write_text('REPO = "<owner>/sample-repo"\n', encoding="utf-8")
+        check(
+            not check4(d4),
+            "check 4: a GitHub slug is not a filesystem root and must not be flagged",
+        )
 
         bad = d4 / "bad.py"
-        bad.write_text('ROOT = r"C:\\sample\\Documents\\ai\\memory-bank"\n',
-                       encoding="utf-8")
+        bad.write_text(
+            'ROOT = r"C:\\sample\\Documents\\ai\\memory-bank"\n', encoding="utf-8"
+        )
         hits = check4(d4)
-        check(any("bad.py" in h for h in hits),
-              "check 4: a hardcoded memory-bank root was NOT flagged")
+        check(
+            any("bad.py" in h for h in hits),
+            "check 4: a hardcoded memory-bank root was NOT flagged",
+        )
         bad.unlink()
 
         bad_fwd = d4 / "bad-fwd.py"
-        bad_fwd.write_text('ROOT = "C:/sample/Documents/ai/'
-                           'memory-bank"\n', encoding="utf-8")
+        bad_fwd.write_text(
+            'ROOT = "C:/sample/Documents/ai/memory-bank"\n', encoding="utf-8"
+        )
         hits = check4(d4)
-        check(any("bad-fwd.py" in h for h in hits),
-              "check 4: the forward-slash form of the root was NOT flagged")
+        check(
+            any("bad-fwd.py" in h for h in hits),
+            "check 4: the forward-slash form of the root was NOT flagged",
+        )
         bad_fwd.unlink()
 
         bad_esc = d4 / "bad-esc.py"
-        bad_esc.write_text('ROOT = "C:\\\\sample\\\\Documents\\\\ai\\\\'
-                           'memory-bank"\n', encoding="utf-8")
+        bad_esc.write_text(
+            'ROOT = "C:\\\\sample\\\\Documents\\\\ai\\\\memory-bank"\n',
+            encoding="utf-8",
+        )
         hits = check4(d4)
-        check(any("bad-esc.py" in h for h in hits),
-              "check 4: the escaped-backslash form of the root was NOT "
-              "flagged")
+        check(
+            any("bad-esc.py" in h for h in hits),
+            "check 4: the escaped-backslash form of the root was NOT flagged",
+        )
         bad_esc.unlink()
-        check(not check4(d4),
-              "check 4: after every literal is removed the scan is green again")
+        check(
+            not check4(d4),
+            "check 4: after every literal is removed the scan is green again",
+        )
 
         (d4 / "machinelib.py").write_text(
-            'FALLBACK = r"%s"\n' % DEFAULT_MEMORY_BANK_ROOT, encoding="utf-8")
-        check(not check4(d4),
-              "check 4: machinelib.py keeps its fallback literal unflagged")
+            'FALLBACK = r"%s"\n' % DEFAULT_MEMORY_BANK_ROOT, encoding="utf-8"
+        )
+        check(
+            not check4(d4),
+            "check 4: machinelib.py keeps its fallback literal unflagged",
+        )
     finally:
         import shutil
+
         shutil.rmtree(base, ignore_errors=True)
 
     for f in fails:
         print("self-test FAIL: %s" % f)
     if fails:
         return 1
-    print("self-test: %d assertions passed; every positive assertion was seen "
-          "red against its planted violation before the fixture was restored"
-          % assertions)
+    print(
+        "self-test: %d assertions passed; every positive assertion was seen "
+        "red against its planted violation before the fixture was restored" % assertions
+    )
     return 0
 
 
@@ -539,15 +621,17 @@ def findings(root=None) -> list:
     never disagree.
     """
     root = Path(root) if root else TOOLS
-    return (check0(root) + check1(root) + check2(root)
-            + check3(root) + check4(root))
+    return check0(root) + check1(root) + check2(root) + check3(root) + check4(root)
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--root", help="directory to scan (default: this tools/)")
-    ap.add_argument("--self-test", action="store_true",
-                    help="prove the checks against temp fixtures and exit")
+    ap.add_argument(
+        "--self-test",
+        action="store_true",
+        help="prove the checks against temp fixtures and exit",
+    )
     a = ap.parse_args(argv)
     if a.self_test:
         return self_test()

@@ -22,21 +22,25 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import urllib.error
 import urllib.request
-import os
 from pathlib import Path
 
 URL = os.environ.get("ASK_WEBHOOK_URL", "http://localhost:5678/webhook/ask")
 MAX_CHARS = 120_000
 
 
-def build_context(files: list[tuple[str, str]], cap: int = MAX_CHARS) -> tuple[str, bool]:
+def build_context(
+    files: list[tuple[str, str]], cap: int = MAX_CHARS
+) -> tuple[str, bool]:
     """(the labelled file text with line numbers, whether it was cut to fit the cap)."""
     parts: list[str] = []
     for name, text in files:
-        numbered = "\n".join(f"{i}: {line}" for i, line in enumerate(text.splitlines(), 1))
+        numbered = "\n".join(
+            f"{i}: {line}" for i, line in enumerate(text.splitlines(), 1)
+        )
         parts.append(f"=== {name} ===\n{numbered}")
     whole = "\n\n".join(parts)
     if len(whole) <= cap:
@@ -61,8 +65,11 @@ def parse_reply(raw: str) -> tuple[str | None, str]:
 
 def post(payload: dict, url: str = URL, timeout: int = 300) -> tuple[str | None, str]:
     """(the raw reply, "") or (None, why n8n could not be reached)."""
-    req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"),
-                                 headers={"Content-Type": "application/json"})
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+    )
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return r.read().decode("utf-8", "replace"), ""
@@ -106,36 +113,60 @@ def self_test() -> int:
             print(f"self-test FAIL: {label}")
 
     ctx, cut = build_context([("a.py", "x = 1\ny = 2"), ("b.md", "# hi")])
-    want("each file is labelled by its path", "=== a.py ===" in ctx and "=== b.md ===" in ctx)
-    want("lines carry their numbers so the answer can cite file:line", "2: y = 2" in ctx)
+    want(
+        "each file is labelled by its path",
+        "=== a.py ===" in ctx and "=== b.md ===" in ctx,
+    )
+    want(
+        "lines carry their numbers so the answer can cite file:line", "2: y = 2" in ctx
+    )
     want("small files are not cut", cut is False)
     ctx, cut = build_context([("big.txt", "z" * 500)], cap=100)
     want("oversized text is cut AND says so", cut and ctx.endswith("size cap here]"))
-    want("a real answer is returned",
-         parse_reply('{"ok": true, "answer": " yes, a.py:2 "}') == ("yes, a.py:2", ""))
-    want("n8n's list-wrapped reply is read too",
-         parse_reply('[{"ok": true, "answer": "fine"}]')[0] == "fine")
+    want(
+        "a real answer is returned",
+        parse_reply('{"ok": true, "answer": " yes, a.py:2 "}') == ("yes, a.py:2", ""),
+    )
+    want(
+        "n8n's list-wrapped reply is read too",
+        parse_reply('[{"ok": true, "answer": "fine"}]')[0] == "fine",
+    )
     got, why = parse_reply('{"ok": false, "error": "model refused"}')
-    want("a failed call is NO answer with its reason, never an empty answer",
-         got is None and why == "model refused")
+    want(
+        "a failed call is NO answer with its reason, never an empty answer",
+        got is None and why == "model refused",
+    )
     got, why = parse_reply('{"ok": true, "answer": "   "}')
     want("a blank answer counts as no answer", got is None)
     want("non-JSON is no answer, named", parse_reply("<html>")[0] is None)
     sent: list[dict] = []
     rc = ask("q?", [__file__], 50, send=lambda p: (sent.append(p) or None, "down"))
     want("n8n unreachable is exit 3, never success", rc == 3)
-    want("the question and word limit are what gets posted",
-         bool(sent) and sent[0]["question"] == "q?" and sent[0]["max_words"] == 50)
+    want(
+        "the question and word limit are what gets posted",
+        bool(sent) and sent[0]["question"] == "q?" and sent[0]["max_words"] == 50,
+    )
     rc = ask("q?", [__file__], 50, send=lambda p: ('{"ok": true, "answer": "ok"}', ""))
     want("an answered question is exit 0", rc == 0)
-    rc = ask("q?", [__file__], 50,
-             send=lambda p: ('{"ok": true, "answer": "a \\u2212 b \\u2192 c"}', ""))
+    rc = ask(
+        "q?",
+        [__file__],
+        50,
+        send=lambda p: ('{"ok": true, "answer": "a \\u2212 b \\u2192 c"}', ""),
+    )
     want("an answer the console cannot encode still prints, exit 0", rc == 0)
     rc = ask("q?", [__file__], 50, send=lambda p: ('{"ok": false, "error": "x"}', ""))
     want("a workflow with no answer is exit 1", rc == 1)
-    want("an unreadable file is exit 2 and posts nothing",
-         ask("q?", ["Z:/no/such/file.txt"], 50,
-             send=lambda p: (_ for _ in ()).throw(AssertionError("posted"))) == 2)
+    want(
+        "an unreadable file is exit 2 and posts nothing",
+        ask(
+            "q?",
+            ["Z:/no/such/file.txt"],
+            50,
+            send=lambda p: (_ for _ in ()).throw(AssertionError("posted")),
+        )
+        == 2,
+    )
 
     print(f"ask self-test: {passed}/{total} checks passed")
     return 0 if passed == total else 1

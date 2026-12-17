@@ -33,8 +33,9 @@ REPO = Path(__file__).resolve().parents[1]
 KEY_DIR_ENV = "N8N_KEY_DIR"
 # Override N8N_KEY_DIR when keys are stored elsewhere. The default is
 # ~/.config/n8n-deploy, with one file per instance and no key in the repository.
-KEY_DIR = Path(os.environ.get(KEY_DIR_ENV, Path.home() / ".config" /
-                             "n8n-deploy")).expanduser()
+KEY_DIR = Path(
+    os.environ.get(KEY_DIR_ENV, Path.home() / ".config" / "n8n-deploy")
+).expanduser()
 KEY_FILE = KEY_DIR / "n8n-api-key"
 MOUNTED = REPO / "automation" / "workflows"
 WORKFLOWS_DIR_ENV = "N8N_WORKFLOWS_DIR"
@@ -42,8 +43,10 @@ WORKFLOWS_DIR_ENV = "N8N_WORKFLOWS_DIR"
 
 def workflows_dir() -> Path:
     """Workflow JSON directory, configurable for non-default repository layouts."""
-    return Path(os.environ.get(WORKFLOWS_DIR_ENV,
-                               REPO / "automation" / "workflows")).expanduser()
+    return Path(
+        os.environ.get(WORKFLOWS_DIR_ENV, REPO / "automation" / "workflows")
+    ).expanduser()
+
 
 CONTAINER = "n8n-n8n-1"
 # The loopback is built from parts so no literal address is written; a literal
@@ -65,6 +68,7 @@ def set_host(host: str) -> None:
     globals()["HOST"] = host
     globals()["BASE"] = "http://%s:5678" % host
     globals()["API"] = "%s/api/v1" % globals()["BASE"]
+
 
 # The key lives in the landing zone, which is inside no git repository, because
 # `automation/` is destined for a public module. Never inline it, never commit
@@ -97,8 +101,9 @@ def api(path, method="GET", payload=None):
     headers = {"X-N8N-API-KEY": key, "Accept": "application/json"}
     if data:
         headers["Content-Type"] = "application/json"
-    req = urllib.request.Request(f"{API}{path}", data=data,
-                                 headers=headers, method=method)
+    req = urllib.request.Request(
+        f"{API}{path}", data=data, headers=headers, method=method
+    )
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
             return r.status, r.read().decode("utf-8", "replace")
@@ -123,10 +128,12 @@ def api_body(data: dict) -> dict:
     updated every time n8n adds an export field, and the failure of forgetting
     would be a failed deploy at whatever hour the workflow was written.
     """
-    return {"name": data["name"],
-            "nodes": data["nodes"],
-            "connections": data["connections"],
-            "settings": data.get("settings", {})}
+    return {
+        "name": data["name"],
+        "nodes": data["nodes"],
+        "connections": data["connections"],
+        "settings": data.get("settings", {}),
+    }
 
 
 NOT_ON_INSTANCE = "not in n8n yet, the API cannot set an id on create"
@@ -140,16 +147,19 @@ def id_by_name(name: str):
     if status != 200:
         return None, f"listing workflows returned {status}: {resp[:200]}"
     try:
-        found = [w["id"] for w in json.loads(resp).get("data", [])
-                 if w.get("name") == name]
+        found = [
+            w["id"] for w in json.loads(resp).get("data", []) if w.get("name") == name
+        ]
     except (ValueError, KeyError, TypeError) as exc:
         return None, f"the workflow list was not readable: {exc}"
     if not found:
         return None, NOT_ON_INSTANCE
     if len(found) > 1:
-        return None, (f"{len(found)} workflows are named {name!r} here "
-                      f"({', '.join(found)}), so which to update is a guess. "
-                      f"Refusing; delete the stray copy first.")
+        return None, (
+            f"{len(found)} workflows are named {name!r} here "
+            f"({', '.join(found)}), so which to update is a guess. "
+            f"Refusing; delete the stray copy first."
+        )
     return found[0], ""
 
 
@@ -198,8 +208,10 @@ def api_deploy(path: Path, wid: str):
         elif other is None:
             return False, why
         else:
-            step(f"{wid} is not on this instance; the workflow named "
-                 f"{data.get('name')!r} is {other} here, updating that")
+            step(
+                f"{wid} is not on this instance; the workflow named "
+                f"{data.get('name')!r} is {other} here, updating that"
+            )
         wid = other
     elif status != 200:
         return False, f"GET returned {status}: {resp[:200]}"
@@ -213,9 +225,17 @@ def api_deploy(path: Path, wid: str):
     if status not in (200, 201):
         return False, f"activate returned {status}: {resp[:300]}"
     return True, "activated live"
+
+
 def sh(args, timeout=180):
-    p = subprocess.run(args, capture_output=True, text=True,
-                       encoding="utf-8", errors="replace", timeout=timeout)
+    p = subprocess.run(
+        args,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=timeout,
+    )
     return p.returncode, p.stdout, p.stderr
 
 
@@ -236,8 +256,10 @@ def workflow_id(path: Path):
         return None, f"cannot parse {path.name}: {exc}"
     wid = data.get("id")
     if not wid:
-        return None, (f"{path.name} has no top-level \"id\". n8n import will fail "
-                      f"with a NOT NULL constraint on workflow_entity.id. Add one.")
+        return None, (
+            f'{path.name} has no top-level "id". n8n import will fail '
+            f"with a NOT NULL constraint on workflow_entity.id. Add one."
+        )
     return wid, None
 
 
@@ -255,7 +277,10 @@ def wait_ready(timeout=120):
             req = urllib.request.Request(f"{BASE}/rest/settings", method="GET")
             with urllib.request.urlopen(req, timeout=10) as resp:
                 if resp.status < 500:
-                    return True, f"ready after {int(time.time() - (deadline - timeout))}s"
+                    return (
+                        True,
+                        f"ready after {int(time.time() - (deadline - timeout))}s",
+                    )
         except urllib.error.HTTPError as exc:
             if exc.code < 500:
                 return True, f"ready (HTTP {exc.code})"
@@ -281,8 +306,15 @@ def probe(path, method="GET", expect=200, timeout=180, body=None):
         return 0, str(exc)
 
 
-def deploy(path: Path, container: str, verify: str, method: str,
-           expect: int, body: str, restart: bool):
+def deploy(
+    path: Path,
+    container: str,
+    verify: str,
+    method: str,
+    expect: int,
+    body: str,
+    restart: bool,
+):
     if not path.exists():
         step(f"FAIL no such workflow file {path}")
         return 4
@@ -308,11 +340,13 @@ def deploy(path: Path, container: str, verify: str, method: str,
         # success. Measured 2026-09-22: order-ingest landed on the PC, active,
         # with credential ids that only exist on the box.
         if HOST != LOCALHOST:
-            step(f"REFUSED: the API could not create this workflow on {HOST}, "
-                 f"and the CLI fallback only ever reaches THIS MACHINE's "
-                 f"docker. Deploying now would install it here instead of "
-                 f"there and report success. Create it through {HOST}'s API, "
-                 f"or run this tool on {HOST}.")
+            step(
+                f"REFUSED: the API could not create this workflow on {HOST}, "
+                f"and the CLI fallback only ever reaches THIS MACHINE's "
+                f"docker. Deploying now would install it here instead of "
+                f"there and report success. Create it through {HOST}'s API, "
+                f"or run this tool on {HOST}."
+            )
             return 5
         rc = cli_deploy(path, container, wid, restart)
         if rc != 0:
@@ -327,26 +361,48 @@ def cli_deploy(path: Path, container: str, wid: str, restart: bool):
     # driver two attempts.
     inside = path.parent.resolve() == MOUNTED.resolve()
     if inside:
-        rc, out, err2 = sh(["docker", "exec", container, "n8n", "import:workflow",
-                            f"--input=/workflows/{path.name}"])
+        rc, out, err2 = sh(
+            [
+                "docker",
+                "exec",
+                container,
+                "n8n",
+                "import:workflow",
+                f"--input=/workflows/{path.name}",
+            ]
+        )
     else:
         tmp = f"/tmp/n8n-deploy-{wid}"
         sh(["docker", "exec", container, "mkdir", "-p", tmp])
-        rc, out, err2 = sh(["docker", "cp", str(path), f"{container}:{tmp}/{path.name}"])
+        rc, out, err2 = sh(
+            ["docker", "cp", str(path), f"{container}:{tmp}/{path.name}"]
+        )
         if rc != 0:
             step(f"FAIL docker cp: {err2.strip()[:200]}")
             return 3
-        step(f"copied a lane file into the container at {tmp} "
-             f"(the mount only exposes the main checkout)")
-        rc, out, err2 = sh(["docker", "exec", container, "n8n", "import:workflow",
-                            "--separate", f"--input={tmp}"])
+        step(
+            f"copied a lane file into the container at {tmp} "
+            f"(the mount only exposes the main checkout)"
+        )
+        rc, out, err2 = sh(
+            [
+                "docker",
+                "exec",
+                container,
+                "n8n",
+                "import:workflow",
+                "--separate",
+                f"--input={tmp}",
+            ]
+        )
     if rc != 0 or "error occurred" in (out + err2).lower():
         step(f"FAIL import: {(out + err2).strip()[-300:]}")
         return 3
     step("imported (import always DEACTIVATES, publish is next)")
 
-    rc, out, err2 = sh(["docker", "exec", container, "n8n",
-                        "publish:workflow", f"--id={wid}"])
+    rc, out, err2 = sh(
+        ["docker", "exec", container, "n8n", "publish:workflow", f"--id={wid}"]
+    )
     if rc != 0:
         step(f"FAIL publish: {(out + err2).strip()[-300:]}")
         return 3
@@ -408,6 +464,7 @@ def self_test() -> int:
     decided before any HTTP call, so both can be asserted.
     """
     import tempfile
+
     fails, checks = [], 0
 
     def want(label, cond):
@@ -419,61 +476,99 @@ def self_test() -> int:
 
     # ---- the host is switchable, and the key follows it.
     want("the default host is this machine", HOST == LOCALHOST)
-    want("the default key file keeps its original name",
-         key_file().name == "n8n-api-key")
+    want(
+        "the default key file keeps its original name", key_file().name == "n8n-api-key"
+    )
     set_host("automation.example.invalid")
     want("setting a host moves the base url", "automation.example.invalid" in BASE)
-    want("and moves the api url with it", API.endswith("/api/v1")
-         and "automation.example.invalid" in API)
-    want("a non-loopback host reads a key file named after it",
-         key_file().name == "n8n-api-key-automation.example.invalid")
-    want("which is NOT this machine's key file, so a 401 cannot be caused by "
-         "sending the wrong one", key_file() != KEY_FILE)
+    want(
+        "and moves the api url with it",
+        API.endswith("/api/v1") and "automation.example.invalid" in API,
+    )
+    want(
+        "a non-loopback host reads a key file named after it",
+        key_file().name == "n8n-api-key-automation.example.invalid",
+    )
+    want(
+        "which is NOT this machine's key file, so a 401 cannot be caused by "
+        "sending the wrong one",
+        key_file() != KEY_FILE,
+    )
     set_host(LOCALHOST)
     # LOCALHOST, never the literal address: this file builds the loopback from
     # parts on purpose, because the publishability gate refuses a literal one.
-    want("switching back restores this machine",
-         BASE.endswith(LOCALHOST + ":5678") and key_file() == KEY_FILE)
+    want(
+        "switching back restores this machine",
+        BASE.endswith(LOCALHOST + ":5678") and key_file() == KEY_FILE,
+    )
 
     # ---- the host is switchable, and the key follows it.
     want("the default host is this machine", HOST == LOCALHOST)
-    want("the default key file keeps its original name",
-         key_file().name == "n8n-api-key")
+    want(
+        "the default key file keeps its original name", key_file().name == "n8n-api-key"
+    )
     set_host("automation.example.invalid")
     want("setting a host moves the base url", "automation.example.invalid" in BASE)
-    want("and moves the api url with it", API.endswith("/api/v1")
-         and "automation.example.invalid" in API)
-    want("a non-loopback host reads a key file named after it",
-         key_file().name == "n8n-api-key-automation.example.invalid")
-    want("which is NOT this machine's key file, so a 401 cannot be caused by "
-         "sending the wrong one", key_file() != KEY_FILE)
+    want(
+        "and moves the api url with it",
+        API.endswith("/api/v1") and "automation.example.invalid" in API,
+    )
+    want(
+        "a non-loopback host reads a key file named after it",
+        key_file().name == "n8n-api-key-automation.example.invalid",
+    )
+    want(
+        "which is NOT this machine's key file, so a 401 cannot be caused by "
+        "sending the wrong one",
+        key_file() != KEY_FILE,
+    )
     set_host(LOCALHOST)
     # LOCALHOST, never the literal address: this file builds the loopback from
     # parts on purpose, because the publishability gate refuses a literal one.
-    want("switching back restores this machine",
-         BASE.endswith(LOCALHOST + ":5678") and key_file() == KEY_FILE)
+    want(
+        "switching back restores this machine",
+        BASE.endswith(LOCALHOST + ":5678") and key_file() == KEY_FILE,
+    )
 
     # ---- the PUT body is an ALLOW LIST.
-    export = {"id": "abc123", "name": "queue-tick", "nodes": [{"n": 1}],
-              "connections": {"a": []}, "settings": {"x": 1},
-              "active": True, "tags": ["t"], "versionId": "v9",
-              "createdAt": "2026-01-01", "meta": {}, "pinData": {}}
+    export = {
+        "id": "abc123",
+        "name": "queue-tick",
+        "nodes": [{"n": 1}],
+        "connections": {"a": []},
+        "settings": {"x": 1},
+        "active": True,
+        "tags": ["t"],
+        "versionId": "v9",
+        "createdAt": "2026-01-01",
+        "meta": {},
+        "pinData": {},
+    }
     body = api_body(export)
-    want("exactly the four accepted fields are sent",
-         set(body) == set(API_FIELDS))
-    want("and their values are passed through untouched",
-         body["name"] == "queue-tick" and body["nodes"] == [{"n": 1}])
+    want("exactly the four accepted fields are sent", set(body) == set(API_FIELDS))
+    want(
+        "and their values are passed through untouched",
+        body["name"] == "queue-tick" and body["nodes"] == [{"n": 1}],
+    )
 
     # THE FIELDS THAT MUST NOT GO. Red-proven by returning `data` unchanged:
     # n8n answers 400 naming one field at a time, so the export round-trip
     # fails at whatever hour the workflow was written.
-    for dropped in ("id", "active", "tags", "versionId", "createdAt", "meta",
-                    "pinData"):
+    for dropped in (
+        "id",
+        "active",
+        "tags",
+        "versionId",
+        "createdAt",
+        "meta",
+        "pinData",
+    ):
         want(f"the export's {dropped!r} is not sent back", dropped not in body)
 
-    want("a workflow with no settings still sends settings, as an empty object",
-         api_body({"name": "x", "nodes": [], "connections": {}})["settings"]
-         == {})
+    want(
+        "a workflow with no settings still sends settings, as an empty object",
+        api_body({"name": "x", "nodes": [], "connections": {}})["settings"] == {},
+    )
 
     # ---- the id read, where the real error message is useless.
     with tempfile.TemporaryDirectory(prefix="n8n-deploy-") as td:
@@ -484,20 +579,22 @@ def self_test() -> int:
         want("and reports no error", err is None)
 
         missing = Path(td) / "missing.json"
-        missing.write_text(json.dumps({"name": "x", "nodes": []}),
-                           encoding="utf-8")
+        missing.write_text(json.dumps({"name": "x", "nodes": []}), encoding="utf-8")
         wid, err = workflow_id(missing)
-        want("a workflow with NO id is refused before n8n ever sees it",
-             wid is None)
-        want("and the message names the fix, not a database column",
-             err and "Add one" in err and "workflow_entity.id" in err)
+        want("a workflow with NO id is refused before n8n ever sees it", wid is None)
+        want(
+            "and the message names the fix, not a database column",
+            err and "Add one" in err and "workflow_entity.id" in err,
+        )
 
         # AN EMPTY STRING IS NOT AN ID. Red-proven with `if "id" not in data`:
         # an empty id passes that check and fails inside n8n instead.
         empty = Path(td) / "empty.json"
         empty.write_text(json.dumps({"id": "", "name": "x"}), encoding="utf-8")
-        want("an EMPTY id is refused too, not treated as present",
-             workflow_id(empty)[0] is None)
+        want(
+            "an EMPTY id is refused too, not treated as present",
+            workflow_id(empty)[0] is None,
+        )
 
         bad = Path(td) / "bad.json"
         bad.write_text("{not json", encoding="utf-8")
@@ -506,17 +603,21 @@ def self_test() -> int:
         want("and the message names the file", err and "bad.json" in err)
 
         gone = Path(td) / "nope.json"
-        want("a missing file is refused rather than raising",
-             workflow_id(gone)[0] is None)
+        want(
+            "a missing file is refused rather than raising",
+            workflow_id(gone)[0] is None,
+        )
 
     # THE AUDIT. Hermetic: it must never call the live instance from a gate,
     # so `api` and the repo directory are both stubbed.
     import types
+
     _real_api = globals()["api"]
     _workflow_tmp = tempfile.TemporaryDirectory(prefix="n8n-workflows-")
     _here = Path(_workflow_tmp.name)
     (_here / "sample.json").write_text(
-        json.dumps({"name": "sample", "active": True}), encoding="utf-8")
+        json.dumps({"name": "sample", "active": True}), encoding="utf-8"
+    )
     want("the audit reads a configured workflow directory", _here.is_dir())
 
     def _fake_api(payload, code=200):
@@ -552,15 +653,15 @@ def self_test() -> int:
         rc_junk = audit(_here)
     finally:
         globals()["api"] = _real_api
-    want("a 200 whose body is not JSON exits 3, never reads as agreement",
-         rc_junk == 3)
+    want("a 200 whose body is not JSON exits 3, never reads as agreement", rc_junk == 3)
     # AND A GENUINELY AGREEING INSTANCE MUST EXIT 0, or the tool would just be
     # a machine for saying no.
     _repo_names = []
     for _p in sorted(_here.glob("*.json")):
         _d = json.loads(_p.read_text(encoding="utf-8"))
-        _repo_names.append({"name": _d.get("name") or _p.stem,
-                            "active": bool(_d.get("active"))})
+        _repo_names.append(
+            {"name": _d.get("name") or _p.stem, "active": bool(_d.get("active"))}
+        )
     globals()["api"] = _fake_api({"data": _repo_names})
     try:
         rc_same = audit(_here)
@@ -571,34 +672,32 @@ def self_test() -> int:
     # THE OTHER TWO FINDING TYPES. The driver tested only the first of three
     # and padded the count with `1 == 1` to clear the floor instead of writing
     # these. An untested branch is where the wrong answer lives.
-    _flipped = [{"name": r["name"], "active": not r["active"]}
-                for r in _repo_names]
+    _flipped = [{"name": r["name"], "active": not r["active"]} for r in _repo_names]
     globals()["api"] = _fake_api({"data": _flipped})
     try:
         rc_flip = audit(_here)
     finally:
         globals()["api"] = _real_api
-    want("every active flag disagreeing is reported, not just membership",
-         rc_flip == 1)
+    want("every active flag disagreeing is reported, not just membership", rc_flip == 1)
 
     globals()["api"] = _fake_api({"data": []})
     try:
         rc_empty = audit(_here)
     finally:
         globals()["api"] = _real_api
-    want("a repo workflow missing from the instance is a finding too",
-         rc_empty == 1)
+    want("a repo workflow missing from the instance is a finding too", rc_empty == 1)
 
-    want("audit accepts an optional workflow directory",
-         isinstance(audit, types.FunctionType)
-         and audit.__code__.co_argcount == 1)
-    want("the audit never sends a write method",
-         "POST" not in audit.__doc__.upper())
+    want(
+        "audit accepts an optional workflow directory",
+        isinstance(audit, types.FunctionType) and audit.__code__.co_argcount == 1,
+    )
+    want("the audit never sends a write method", "POST" not in audit.__doc__.upper())
     _workflow_tmp.cleanup()
 
     # THE WRONG-MACHINE REFUSAL. Red-prove by deleting the `HOST != LOCALHOST`
     # guard in deploy(): the first two of these flip.
     import tempfile as _tf
+
     _real_apidep = globals()["api_deploy"]
     _real_clidep = globals()["cli_deploy"]
     _cli_calls = []
@@ -612,16 +711,18 @@ def self_test() -> int:
 
     with _tf.TemporaryDirectory() as _td:
         _wf = Path(_td) / "probe.json"
-        _wf.write_text(json.dumps({"id": "probe01", "name": "probe",
-                                   "nodes": [], "connections": {}}),
-                       encoding="utf-8")
+        _wf.write_text(
+            json.dumps(
+                {"id": "probe01", "name": "probe", "nodes": [], "connections": {}}
+            ),
+            encoding="utf-8",
+        )
         globals()["api_deploy"] = _no_api
         globals()["cli_deploy"] = _count_cli
         _real_host = globals()["HOST"]
         try:
             set_host("automation.example.invalid")
-            rc_remote = deploy(_wf, "some-container", None, "GET", 200, None,
-                               False)
+            rc_remote = deploy(_wf, "some-container", None, "GET", 200, None, False)
             remote_cli_calls = len(_cli_calls)
             set_host(LOCALHOST)
             _cli_calls.clear()
@@ -632,12 +733,13 @@ def self_test() -> int:
             globals()["cli_deploy"] = _real_clidep
             set_host(_real_host)
 
-    want("a remote host NEVER reaches the local docker fallback",
-         remote_cli_calls == 0)
-    want("and it returns a distinct refusal code, not a success",
-         rc_remote == 5)
-    want("while the local host still deploys through the CLI as before",
-         local_cli_calls == 1)
+    want("a remote host NEVER reaches the local docker fallback", remote_cli_calls == 0)
+    want("and it returns a distinct refusal code, not a success", rc_remote == 5)
+    want(
+        "while the local host still deploys through the CLI as before",
+        local_cli_calls == 1,
+    )
+
     # The guard blocks only the FALLBACK: a remote host whose API accepts the
     # workflow must still deploy. Red-prove by making the guard refuse every
     # remote deploy: this flips.
@@ -646,24 +748,30 @@ def self_test() -> int:
 
     with _tf.TemporaryDirectory() as _td2:
         _wf2 = Path(_td2) / "probe.json"
-        _wf2.write_text(json.dumps({"id": "probe02", "name": "probe",
-                                    "nodes": [], "connections": {}}),
-                        encoding="utf-8")
+        _wf2.write_text(
+            json.dumps(
+                {"id": "probe02", "name": "probe", "nodes": [], "connections": {}}
+            ),
+            encoding="utf-8",
+        )
         globals()["api_deploy"] = _api_ok
         globals()["cli_deploy"] = _count_cli
         _cli_calls.clear()
         try:
             set_host("automation.example.invalid")
-            rc_remote_api = deploy(_wf2, "some-container", None, "GET", 200,
-                                   None, False)
+            rc_remote_api = deploy(
+                _wf2, "some-container", None, "GET", 200, None, False
+            )
         finally:
             globals()["api_deploy"] = _real_apidep
             globals()["cli_deploy"] = _real_clidep
             set_host(_real_host)
 
-    want("a remote host whose API accepts the workflow still deploys, "
-         "because the guard blocks only the local fallback",
-         rc_remote_api == 0 and len(_cli_calls) == 0)
+    want(
+        "a remote host whose API accepts the workflow still deploys, "
+        "because the guard blocks only the local fallback",
+        rc_remote_api == 0 and len(_cli_calls) == 0,
+    )
 
     # RESOLVE BY NAME when the file's id is not on the instance. Red-prove by
     # making id_by_name return (None, ...) unconditionally: the first flips.
@@ -680,29 +788,39 @@ def self_test() -> int:
             if path.startswith("/workflows?"):
                 return 200, json.dumps({"data": listing})
             return 404, "not found"
+
         return fake
 
     with _tf.TemporaryDirectory() as _td3:
         _wf3 = Path(_td3) / "named.json"
-        _wf3.write_text(json.dumps({"id": "fileId01", "name": "door",
-                                    "nodes": [], "connections": {}}),
-                        encoding="utf-8")
+        _wf3.write_text(
+            json.dumps(
+                {"id": "fileId01", "name": "door", "nodes": [], "connections": {}}
+            ),
+            encoding="utf-8",
+        )
         try:
-            globals()["api"] = _fake_api([{"id": "boxGen99", "name": "door"},
-                                          {"id": "other1", "name": "else"}])
+            globals()["api"] = _fake_api(
+                [{"id": "boxGen99", "name": "door"}, {"id": "other1", "name": "else"}]
+            )
             ok_one, _ = api_deploy(_wf3, "fileId01")
             puts_one = list(_puts)
             _puts.clear()
-            globals()["api"] = _fake_api([{"id": "a1", "name": "door"},
-                                          {"id": "a2", "name": "door"}])
+            globals()["api"] = _fake_api(
+                [{"id": "a1", "name": "door"}, {"id": "a2", "name": "door"}]
+            )
             ok_two, why_two = api_deploy(_wf3, "fileId01")
         finally:
             globals()["api"] = _real_api
-    want("a workflow whose id differs on another instance is found BY NAME "
-         "and that instance's copy is updated",
-         ok_one and puts_one == ["/workflows/boxGen99"])
-    want("two workflows with the same name are REFUSED, never guessed at",
-         not ok_two and not _puts and "Refusing" in why_two)
+    want(
+        "a workflow whose id differs on another instance is found BY NAME "
+        "and that instance's copy is updated",
+        ok_one and puts_one == ["/workflows/boxGen99"],
+    )
+    want(
+        "two workflows with the same name are REFUSED, never guessed at",
+        not ok_two and not _puts and "Refusing" in why_two,
+    )
 
     # CREATE ON A REMOTE INSTANCE THROUGH ITS API. Red-proven 2026-10-05 by
     # removing the create branch: the first assertion flips.
@@ -720,13 +838,17 @@ def self_test() -> int:
             if path.startswith("/workflows?"):
                 return 200, json.dumps({"data": []})
             return 404, "not found"
+
         return fake
 
     with _tf.TemporaryDirectory() as _td4:
         _wf4 = Path(_td4) / "fresh.json"
-        _wf4.write_text(json.dumps({"id": "fileId01", "name": "fresh",
-                                    "nodes": [], "connections": {}}),
-                        encoding="utf-8")
+        _wf4.write_text(
+            json.dumps(
+                {"id": "fileId01", "name": "fresh", "nodes": [], "connections": {}}
+            ),
+            encoding="utf-8",
+        )
         try:
             globals()["api"] = _fake_create(200)
             set_host("automation.example.invalid")
@@ -743,17 +865,25 @@ def self_test() -> int:
         finally:
             globals()["api"] = _real_api
             set_host(_real_host)
-    want("a workflow missing from a REMOTE instance is created through its "
-         "API, then updated and activated under the id n8n generated",
-         ok_new and ("POST", "/workflows") in calls_new
-         and ("PUT", "/workflows/boxNew42") in calls_new
-         and ("POST", "/workflows/boxNew42/activate") in calls_new)
-    want("a create the remote instance rejects is a failure that names it",
-         not ok_bad and "create returned 400" in why_bad)
-    want("this machine never creates through the API, so its CLI import "
-         "keeps the file's id",
-         not ok_local and why_local == NOT_ON_INSTANCE
-         and ("POST", "/workflows") not in calls_local)
+    want(
+        "a workflow missing from a REMOTE instance is created through its "
+        "API, then updated and activated under the id n8n generated",
+        ok_new
+        and ("POST", "/workflows") in calls_new
+        and ("PUT", "/workflows/boxNew42") in calls_new
+        and ("POST", "/workflows/boxNew42/activate") in calls_new,
+    )
+    want(
+        "a create the remote instance rejects is a failure that names it",
+        not ok_bad and "create returned 400" in why_bad,
+    )
+    want(
+        "this machine never creates through the API, so its CLI import "
+        "keeps the file's id",
+        not ok_local
+        and why_local == NOT_ON_INSTANCE
+        and ("POST", "/workflows") not in calls_local,
+    )
 
     # SWITCH OFF BY NAME, DELETE NOTHING. Red-proven 2026-10-04 by posting to
     # /activate instead: the path check flips.
@@ -767,6 +897,7 @@ def self_test() -> int:
             if path.startswith("/workflows?"):
                 return 200, json.dumps({"data": listing})
             return 404, "not found"
+
         return fake
 
     try:
@@ -776,10 +907,14 @@ def self_test() -> int:
         rc_missing = deactivate("weekly-review")
     finally:
         globals()["api"] = _real_api
-    want("--deactivate switches the named workflow off, and only that",
-         rc_off == 0 and _posts == ["/workflows/w7/deactivate"])
-    want("a name the instance does not have is refused, nothing posted",
-         rc_missing == 3 and _posts == ["/workflows/w7/deactivate"])
+    want(
+        "--deactivate switches the named workflow off, and only that",
+        rc_off == 0 and _posts == ["/workflows/w7/deactivate"],
+    )
+    want(
+        "a name the instance does not have is refused, nothing posted",
+        rc_missing == 3 and _posts == ["/workflows/w7/deactivate"],
+    )
 
     if fails:
         print(f"\nn8n-deploy self-test: {len(fails)} of {checks} FAILED")
@@ -801,8 +936,10 @@ def deactivate(name: str) -> int:
         return 3
     status, resp = api(f"/workflows/{wid}/deactivate", "POST")
     if status not in (200, 201):
-        print(f"DEACTIVATE FAILED for {name}: HTTP {status}: {resp[:200]}",
-              file=sys.stderr)
+        print(
+            f"DEACTIVATE FAILED for {name}: HTTP {status}: {resp[:200]}",
+            file=sys.stderr,
+        )
         return 1
     print(f"deactivated {name} ({wid}) on {HOST}; nothing was deleted")
     return 0
@@ -826,11 +963,14 @@ def audit(repo_dir: Path | None = None) -> int:
         try:
             doc = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
-            print(f"AUDIT  {path.name}: unreadable, so it cannot be compared "
-                  f"({exc})", file=sys.stderr)
+            print(
+                f"AUDIT  {path.name}: unreadable, so it cannot be compared ({exc})",
+                file=sys.stderr,
+            )
             return 2
         repo[doc.get("name") or path.stem] = {
-            "file": path.name, "active": bool(doc.get("active")),
+            "file": path.name,
+            "active": bool(doc.get("active")),
         }
 
     code, raw = api("/workflows?limit=200")
@@ -841,79 +981,113 @@ def audit(repo_dir: Path | None = None) -> int:
     # printed "the instance did not answer (HTTP 200)". A stub is only worth
     # its resemblance to the thing it replaces.
     if code != 200:
-        print(f"AUDIT REFUSED: the instance did not answer (HTTP {code}). "
-              f"This says nothing about whether the repo and the container "
-              f"agree.", file=sys.stderr)
+        print(
+            f"AUDIT REFUSED: the instance did not answer (HTTP {code}). "
+            f"This says nothing about whether the repo and the container "
+            f"agree.",
+            file=sys.stderr,
+        )
         return 3
     try:
         body = json.loads(raw)
     except (json.JSONDecodeError, TypeError) as exc:
-        print(f"AUDIT REFUSED: the instance answered 200 with something that "
-              f"is not JSON ({exc}). Still not an answer about agreement.",
-              file=sys.stderr)
+        print(
+            f"AUDIT REFUSED: the instance answered 200 with something that "
+            f"is not JSON ({exc}). Still not an answer about agreement.",
+            file=sys.stderr,
+        )
         return 3
-    live = {w.get("name"): bool(w.get("active"))
-            for w in body.get("data", []) if w.get("name")}
+    live = {
+        w.get("name"): bool(w.get("active"))
+        for w in body.get("data", [])
+        if w.get("name")
+    }
 
     findings = []
     for name in sorted(set(live) - set(repo)):
-        findings.append(f"IN THE INSTANCE, IN NO REPO FILE   {name} "
-                        f"(active={live[name]})")
+        findings.append(
+            f"IN THE INSTANCE, IN NO REPO FILE   {name} (active={live[name]})"
+        )
     for name in sorted(set(repo) - set(live)):
-        findings.append(f"IN THE REPO, NOT IN THE INSTANCE   {name} "
-                        f"({repo[name]['file']})")
+        findings.append(
+            f"IN THE REPO, NOT IN THE INSTANCE   {name} ({repo[name]['file']})"
+        )
     for name in sorted(set(repo) & set(live)):
         if repo[name]["active"] != live[name]:
-            findings.append(f"ACTIVE DISAGREES                   {name}: "
-                            f"repo={repo[name]['active']} "
-                            f"instance={live[name]}")
+            findings.append(
+                f"ACTIVE DISAGREES                   {name}: "
+                f"repo={repo[name]['active']} "
+                f"instance={live[name]}"
+            )
 
     for line in findings:
         print(line)
-    print(f"n8n-audit: {len(repo)} file(s), {len(live)} in the instance, "
-          f"{len(findings)} disagreement(s)")
+    print(
+        f"n8n-audit: {len(repo)} file(s), {len(live)} in the instance, "
+        f"{len(findings)} disagreement(s)"
+    )
     return 1 if findings else 0
 
-    
+
 def main():
     if "--self-test" in sys.argv[1:]:
         return self_test()
     if False:
         pass  # placeholder to preserve previous indentation levels in patch context
     ap = argparse.ArgumentParser()
-    ap.add_argument("workflow", nargs="?",
-                    help="path to the workflow JSON (not needed with --audit)")
+    ap.add_argument(
+        "workflow",
+        nargs="?",
+        help="path to the workflow JSON (not needed with --audit)",
+    )
     ap.add_argument("--container", default=CONTAINER)
     ap.add_argument("--verify", help="webhook path to probe after deploy")
     ap.add_argument("--method", default="GET", choices=["GET", "POST"])
     ap.add_argument("--expect", type=int, default=200)
-    ap.add_argument("--body", help="JSON body for a POST probe. Prefer --body-file: "
-                                   "PowerShell strips inner double quotes when "
-                                   "passing an argument to a native exe, so JSON "
-                                   "on the command line arrives malformed")
-    ap.add_argument("--body-file", dest="body_file",
-                    help="read the POST body from a file, no shell quoting at all")
+    ap.add_argument(
+        "--body",
+        help="JSON body for a POST probe. Prefer --body-file: "
+        "PowerShell strips inner double quotes when "
+        "passing an argument to a native exe, so JSON "
+        "on the command line arrives malformed",
+    )
+    ap.add_argument(
+        "--body-file",
+        dest="body_file",
+        help="read the POST body from a file, no shell quoting at all",
+    )
     ap.add_argument("--no-restart", action="store_true")
-    ap.add_argument("--audit", action="store_true",
-                    help="compare automation/workflows/ against what the "
-                         "instance is actually running, and change nothing")
-    ap.add_argument("--host", default=LOCALHOST,
-                    help="the n8n instance to deploy to, an address or "
-                         "hostname. Default is this machine. The API key is "
-                         "read from a file named after the host, because each "
-                         "instance issues its own. NOTE: only the API path is "
-                         "remote; the CLI fallback is local-only and REFUSES "
-                         "for a remote host rather than deploying here")
-    ap.add_argument("--deactivate", metavar="NAME",
-                    help="switch off the workflow with this name on --host; "
-                         "nothing is deleted")
+    ap.add_argument(
+        "--audit",
+        action="store_true",
+        help="compare automation/workflows/ against what the "
+        "instance is actually running, and change nothing",
+    )
+    ap.add_argument(
+        "--host",
+        default=LOCALHOST,
+        help="the n8n instance to deploy to, an address or "
+        "hostname. Default is this machine. The API key is "
+        "read from a file named after the host, because each "
+        "instance issues its own. NOTE: only the API path is "
+        "remote; the CLI fallback is local-only and REFUSES "
+        "for a remote host rather than deploying here",
+    )
+    ap.add_argument(
+        "--deactivate",
+        metavar="NAME",
+        help="switch off the workflow with this name on --host; nothing is deleted",
+    )
     a = ap.parse_args()
     set_host(a.host)
     if api_key() is None:
-        print("REFUSED: no API key for %s. Expected it in %s. Each n8n "
-              "instance issues its own key, so this never falls back to "
-              "another instance's: that returns 401 and reads like the "
-              "instance being down." % (a.host, key_file()), file=sys.stderr)
+        print(
+            "REFUSED: no API key for %s. Expected it in %s. Each n8n "
+            "instance issues its own key, so this never falls back to "
+            "another instance's: that returns 401 and reads like the "
+            "instance being down." % (a.host, key_file()),
+            file=sys.stderr,
+        )
         return 3
     if a.audit:
         return audit()
@@ -924,8 +1098,15 @@ def main():
     body = a.body
     if a.body_file:
         body = Path(a.body_file).read_text(encoding="utf-8")
-    return deploy(Path(a.workflow), a.container, a.verify, a.method,
-                  a.expect, body, not a.no_restart)
+    return deploy(
+        Path(a.workflow),
+        a.container,
+        a.verify,
+        a.method,
+        a.expect,
+        body,
+        not a.no_restart,
+    )
 
 
 if __name__ == "__main__":

@@ -142,11 +142,15 @@ def parse(pointer: str) -> tuple[str, tuple[str, ...]]:
     parts = tuple(p for p in m.group(2).split("/") if p)
     want = STORE_KEYS.get(table)
     if want is None:
-        raise ValueError(f"no table {table!r} may be pointed at; "
-                         f"declared: {', '.join(sorted(STORE_KEYS))}")
+        raise ValueError(
+            f"no table {table!r} may be pointed at; "
+            f"declared: {', '.join(sorted(STORE_KEYS))}"
+        )
     if len(parts) != len(want):
-        raise ValueError(f"store:{table} is keyed by {'/'.join(want)}, so it "
-                         f"needs {len(want)} key part(s), got {len(parts)}")
+        raise ValueError(
+            f"store:{table} is keyed by {'/'.join(want)}, so it "
+            f"needs {len(want)} key part(s), got {len(parts)}"
+        )
     return table, parts
 
 
@@ -199,8 +203,11 @@ def file_links(root: Path) -> list[tuple[Path, int, str, str, Path]]:
         if not path.is_file():
             continue
         rel = path.relative_to(root).as_posix()
-        if (rel in NOT_SCANNED or rel.startswith(".git/")
-                or rel.startswith(NOT_SCANNED_UNDER)):
+        if (
+            rel in NOT_SCANNED
+            or rel.startswith(".git/")
+            or rel.startswith(NOT_SCANNED_UNDER)
+        ):
             continue
         try:
             text = path.read_text(encoding="utf-8", errors="replace")
@@ -209,12 +216,12 @@ def file_links(root: Path) -> list[tuple[Path, int, str, str, Path]]:
         for n, line in enumerate(text.split("\n"), start=1):
             for m in WIKILINK.finditer(line):
                 slug = m.group(1)
-                out.append((path, n, m.group(0), "wiki",
-                            root / "memory" / f"{slug}.md"))
+                out.append(
+                    (path, n, m.group(0), "wiki", root / "memory" / f"{slug}.md")
+                )
             for m in MDLINK.finditer(line):
                 target = m.group(1)
-                out.append((path, n, target, "md",
-                            (path.parent / target).resolve()))
+                out.append((path, n, target, "md", (path.parent / target).resolve()))
     return out
 
 
@@ -229,12 +236,13 @@ def check(root: Path, query) -> tuple[int, list[str]]:
                 seen[pointer] = bool(resolve(pointer, query))
             except ValueError as exc:
                 seen[pointer] = False
-                problems.append(f"{path.relative_to(root).as_posix()}:{n}  "
-                                f"{exc}")
+                problems.append(f"{path.relative_to(root).as_posix()}:{n}  {exc}")
                 continue
         if not seen[pointer]:
-            problems.append(f"{path.relative_to(root).as_posix()}:{n}  "
-                            f"DANGLES: {pointer} resolves to nothing")
+            problems.append(
+                f"{path.relative_to(root).as_posix()}:{n}  "
+                f"DANGLES: {pointer} resolves to nothing"
+            )
     return len(problems), problems
 
 
@@ -256,8 +264,12 @@ def ever_existed(root: Path, target: Path) -> bool:
         return False
     res = subprocess.run(
         ["git", "-C", str(root), "log", "--all", "--oneline", "-1", "--", rel],
-        capture_output=True, text=True, encoding="utf-8", errors="replace",
-        timeout=60)
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=60,
+    )
     return res.returncode == 0 and bool(res.stdout.strip())
 
 
@@ -281,8 +293,10 @@ def check_files(root: Path) -> tuple[list[str], list[str]]:
         if kind == "md":
             broken.append(f"{where}  BROKEN LINK: {raw}")
         elif ever_existed(root, target):
-            broken.append(f"{where}  BROKEN LINK: {raw} pointed at "
-                          f"{target.name}, which git shows was DELETED")
+            broken.append(
+                f"{where}  BROKEN LINK: {raw} pointed at "
+                f"{target.name}, which git shows was DELETED"
+            )
         else:
             todo.append(f"{where}  {raw} has no memory file yet")
     return broken, todo
@@ -317,8 +331,11 @@ def main(argv=None) -> int:
         try:
             count, problems = check(root, query)
         except CouldNotAsk as exc:
-            print(f"ptr: could NOT ask the store ({exc}). No pointer was "
-                  f"checked, which is UNCHECKED, not clean.", file=sys.stderr)
+            print(
+                f"ptr: could NOT ask the store ({exc}). No pointer was "
+                f"checked, which is UNCHECKED, not clean.",
+                file=sys.stderr,
+            )
             return 3
         total = len({p for _, _, p in scan(root)})
         broken, todo = check_files(root)
@@ -326,16 +343,22 @@ def main(argv=None) -> int:
         for line in problems + broken:
             print(f"  {line}")
         if todo:
-            print(f"\n{len(todo)} wikilink(s) name a memory file that does not "
-                  f"exist yet. That is NOT an error: it marks something worth "
-                  f"writing. Not counted.")
+            print(
+                f"\n{len(todo)} wikilink(s) name a memory file that does not "
+                f"exist yet. That is NOT an error: it marks something worth "
+                f"writing. Not counted."
+            )
         bad = count + len(broken)
         if bad:
-            print(f"\n{bad} rotten pointer(s): {count} store, {len(broken)} "
-                  f"file, of {total} store pointer(s) and {links} file link(s)")
+            print(
+                f"\n{bad} rotten pointer(s): {count} store, {len(broken)} "
+                f"file, of {total} store pointer(s) and {links} file link(s)"
+            )
             return 1
-        print(f"ptr: {total} store pointer(s) and {links} file link(s) checked, "
-              f"all resolve")
+        print(
+            f"ptr: {total} store pointer(s) and {links} file link(s) checked, "
+            f"all resolve"
+        )
         return 0
 
     if not a.pointer:
@@ -346,12 +369,13 @@ def main(argv=None) -> int:
         print(f"ptr: {exc}", file=sys.stderr)
         return 2
     except CouldNotAsk as exc:
-        print(f"ptr: could NOT ask the store ({exc}). That is UNRESOLVED, not "
-              f"missing.", file=sys.stderr)
+        print(
+            f"ptr: could NOT ask the store ({exc}). That is UNRESOLVED, not missing.",
+            file=sys.stderr,
+        )
         return 3
     if not rows:
-        print(f"ptr: {a.pointer} DANGLES, nothing at the end of it",
-              file=sys.stderr)
+        print(f"ptr: {a.pointer} DANGLES, nothing at the end of it", file=sys.stderr)
         return 1
     for row in rows:
         print(row[0])
@@ -360,6 +384,7 @@ def main(argv=None) -> int:
 
 def self_test() -> int:
     import tempfile
+
     fails, checks = [], 0
 
     def want(label, cond):
@@ -369,11 +394,14 @@ def self_test() -> int:
         if not cond:
             fails.append(label)
 
-    want("a fact needs BOTH its key parts",
-         parse("store:facts/lane/id_is_derived") == ("facts",
-                                                     ("lane", "id_is_derived")))
-    want("a singly-keyed table takes one part",
-         parse("store:queries/facts") == ("queries", ("facts",)))
+    want(
+        "a fact needs BOTH its key parts",
+        parse("store:facts/lane/id_is_derived") == ("facts", ("lane", "id_is_derived")),
+    )
+    want(
+        "a singly-keyed table takes one part",
+        parse("store:queries/facts") == ("queries", ("facts",)),
+    )
 
     def refuses(pointer):
         try:
@@ -384,10 +412,13 @@ def self_test() -> int:
 
     # AN UNDECLARED TABLE IS REFUSED. Red-proven by dropping the STORE_KEYS
     # lookup: a pointer at any table name then builds SQL against it.
-    want("a table nobody declared is REFUSED, not queried",
-         refuses("store:pg_shadow/x"))
-    want("a fact with one key part is refused, because it would match many rows",
-         refuses("store:facts/lane"))
+    want(
+        "a table nobody declared is REFUSED, not queried", refuses("store:pg_shadow/x")
+    )
+    want(
+        "a fact with one key part is refused, because it would match many rows",
+        refuses("store:facts/lane"),
+    )
     want("a fact with three key parts is refused", refuses("store:facts/a/b/c"))
     want("a plain file path is not a store pointer", refuses("queue/global.md"))
 
@@ -401,50 +432,70 @@ def self_test() -> int:
         return [["x"]]
 
     resolve("store:facts/lane/id_is_derived", spy)
-    want("resolving a fact asks only for the CURRENT one",
-         "valid_to is null" in seen_sql[0][0])
-    want("and it passes the key parts as PARAMETERS, never spliced into SQL",
-         seen_sql[0][1] == ("lane", "id_is_derived"))
+    want(
+        "resolving a fact asks only for the CURRENT one",
+        "valid_to is null" in seen_sql[0][0],
+    )
+    want(
+        "and it passes the key parts as PARAMETERS, never spliced into SQL",
+        seen_sql[0][1] == ("lane", "id_is_derived"),
+    )
     resolve("store:queries/facts", spy)
-    want("a table without validity is not given a valid_to clause",
-         "valid_to" not in seen_sql[1][0])
+    want(
+        "a table without validity is not given a valid_to clause",
+        "valid_to" not in seen_sql[1][0],
+    )
 
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         (root / "docs").mkdir()
         (root / "docs" / "a.md").write_text(
             "see store:facts/lane/id_is_derived for the rule\n"
-            "and store:queries/facts answers it\n", encoding="utf-8")
+            "and store:queries/facts answers it\n",
+            encoding="utf-8",
+        )
         (root / "docs" / "b.toon").write_text(
-            "ref: store:commands/git-any\n", encoding="utf-8")
-        (root / "docs" / "skip.png").write_text("store:facts/x/y\n",
-                                                encoding="utf-8")
+            "ref: store:commands/git-any\n", encoding="utf-8"
+        )
+        (root / "docs" / "skip.png").write_text("store:facts/x/y\n", encoding="utf-8")
         found = {p for _, _, p in scan(root)}
-        want("every pointer in prose is found, across file types",
-             found == {"store:facts/lane/id_is_derived", "store:queries/facts",
-                       "store:commands/git-any"})
-        want("a binary-ish file is not scanned, so it cannot invent a finding",
-             "store:facts/x/y" not in found)
+        want(
+            "every pointer in prose is found, across file types",
+            found
+            == {
+                "store:facts/lane/id_is_derived",
+                "store:queries/facts",
+                "store:commands/git-any",
+            },
+        )
+        want(
+            "a binary-ish file is not scanned, so it cannot invent a finding",
+            "store:facts/x/y" not in found,
+        )
 
         # THE WHOLE POINT: a pointer at nothing is a FINDING, not silence.
         # Red-proven by having check() ignore an empty result: the rotten
         # pointer then reads exactly like a working one.
         count, problems = check(root, lambda sql, params: [])
-        want("a pointer that resolves to nothing is reported as rotten",
-             count == 3 and all("DANGLES" in p for p in problems))
+        want(
+            "a pointer that resolves to nothing is reported as rotten",
+            count == 3 and all("DANGLES" in p for p in problems),
+        )
         count, problems = check(root, lambda sql, params: [["x"]])
         want("and pointers that resolve are silent", count == 0 and not problems)
-        want("the report names the file and line, so it is actionable",
-             any("docs/a.md:1" in p for p in
-                 check(root, lambda sql, params: [])[1]))
+        want(
+            "the report names the file and line, so it is actionable",
+            any("docs/a.md:1" in p for p in check(root, lambda sql, params: [])[1]),
+        )
 
         # AN UNDECLARED TABLE IN PROSE is a finding too, with its reason, not a
         # crash and not a dangle.
-        (root / "docs" / "c.md").write_text("store:nosuchtable/x\n",
-                                            encoding="utf-8")
+        (root / "docs" / "c.md").write_text("store:nosuchtable/x\n", encoding="utf-8")
         count, problems = check(root, lambda sql, params: [["x"]])
-        want("a pointer at an undeclared table is a finding with its reason",
-             count == 1 and any("no table" in p for p in problems))
+        want(
+            "a pointer at an undeclared table is a finding with its reason",
+            count == 1 and any("no table" in p for p in problems),
+        )
 
         # FILE LINKS. A markdown link to a missing file is a DEFECT; a
         # wikilink to a memory file that does not exist yet is DELIBERATELY
@@ -458,20 +509,33 @@ def self_test() -> int:
             "- [Gone](memory/vanished.md) broken\n"
             "- see [[real-note]] and [[not-written-yet]]\n"
             "- [external](https://example.com/thing.md) untouched\n",
-            encoding="utf-8")
+            encoding="utf-8",
+        )
         broken, todo = check_files(root)
-        want("a markdown link to a missing file is reported broken",
-             len(broken) == 1 and "memory/vanished.md" in broken[0])
-        want("a link to a file that exists is silent",
-             not any("real-note" in b for b in broken))
-        want("a wikilink with no file yet is a NOTE, never a failure",
-             len(todo) == 1 and "not-written-yet" in todo[0])
-        want("a wikilink that resolves is silent",
-             not any("[[real-note]]" in t for t in todo))
-        want("an http link is left alone, because it cannot be resolved here",
-             not any("example.com" in b for b in broken))
-        want("the report names file and line for a broken link",
-             "index.md:2" in broken[0])
+        want(
+            "a markdown link to a missing file is reported broken",
+            len(broken) == 1 and "memory/vanished.md" in broken[0],
+        )
+        want(
+            "a link to a file that exists is silent",
+            not any("real-note" in b for b in broken),
+        )
+        want(
+            "a wikilink with no file yet is a NOTE, never a failure",
+            len(todo) == 1 and "not-written-yet" in todo[0],
+        )
+        want(
+            "a wikilink that resolves is silent",
+            not any("[[real-note]]" in t for t in todo),
+        )
+        want(
+            "an http link is left alone, because it cannot be resolved here",
+            not any("example.com" in b for b in broken),
+        )
+        want(
+            "the report names file and line for a broken link",
+            "index.md:2" in broken[0],
+        )
 
     if fails:
         print(f"\nptr self-test: {len(fails)} of {checks} FAILED")

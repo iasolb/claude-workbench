@@ -71,8 +71,7 @@ def purpose(path: Path) -> str:
     than one that shows a gap (`rules/shared/memory-integrity.md` rule 2).
     """
     try:
-        lines = path.read_text(encoding="utf-8",
-                               errors="replace").split("\n")[:12]
+        lines = path.read_text(encoding="utf-8", errors="replace").split("\n")[:12]
     except OSError:
         return "(could not read)"
     for raw in lines:
@@ -86,7 +85,7 @@ def purpose(path: Path) -> str:
                 # The house style is `name.py: what it does`; drop the name so
                 # the column carries only the purpose.
                 return text.split(":", 1)[1].strip() if ":" in text else text
-            if line.startswith(("import ", "\"\"\"", "'''")):
+            if line.startswith(("import ", '"""', "'''")):
                 continue
             return "(no docstring)"
         m = COMMENTLINE.match(raw)
@@ -108,25 +107,29 @@ def group_of(name: str, counts: dict[str, int]) -> str:
 
 def survey(tools_dir: Path) -> list[dict]:
     """Every tool, with its purpose, size and whether it self-tests."""
-    files = sorted(p for p in tools_dir.iterdir()
-                   if p.is_file() and p.suffix in SUFFIXES)
+    files = sorted(
+        p for p in tools_dir.iterdir() if p.is_file() and p.suffix in SUFFIXES
+    )
     counts: dict[str, int] = {}
     for p in files:
-        counts[p.name.split("-", 1)[0].split(".", 1)[0]] = counts.get(
-            p.name.split("-", 1)[0].split(".", 1)[0], 0) + 1
+        counts[p.name.split("-", 1)[0].split(".", 1)[0]] = (
+            counts.get(p.name.split("-", 1)[0].split(".", 1)[0], 0) + 1
+        )
     out = []
     for p in files:
         try:
             text = p.read_text(encoding="utf-8", errors="replace")
         except OSError:
             text = ""
-        out.append({
-            "name": p.name,
-            "purpose": purpose(p),
-            "bytes": p.stat().st_size if p.exists() else 0,
-            "self_test": "--self-test" in text,
-            "group": group_of(p.name, counts),
-        })
+        out.append(
+            {
+                "name": p.name,
+                "purpose": purpose(p),
+                "bytes": p.stat().st_size if p.exists() else 0,
+                "self_test": "--self-test" in text,
+                "group": group_of(p.name, counts),
+            }
+        )
     return out
 
 
@@ -163,8 +166,12 @@ def render(rows: list[dict]) -> str:
         group = [r for r in rows if r["group"] == label]
         if not group:
             continue
-        body += [f"## {label}", "", "| tool | what it does | self-test |",
-                 "|---|---|---|"]
+        body += [
+            f"## {label}",
+            "",
+            "| tool | what it does | self-test |",
+            "|---|---|---|",
+        ]
         for r in sorted(group, key=lambda x: x["name"]):
             mark = "yes" if r["self_test"] else "**no**"
             body.append(f"| `{r['name']}` | {r['purpose']} | {mark} |")
@@ -185,9 +192,11 @@ def main(argv=None) -> int:
     rows = survey(HERE)
     if a.find:
         needle = a.find.lower()
-        hits = [r for r in rows
-                if needle in r["name"].lower()
-                or needle in r["purpose"].lower()]
+        hits = [
+            r
+            for r in rows
+            if needle in r["name"].lower() or needle in r["purpose"].lower()
+        ]
         if not hits:
             print(f"toolbox: nothing matches {a.find!r}")
             return 1
@@ -199,11 +208,14 @@ def main(argv=None) -> int:
     if a.check:
         current = README.read_text(encoding="utf-8") if README.is_file() else ""
         if current == text:
-            print(f"toolbox: tools/README.md lists all {len(rows)} tools and "
-                  f"is current")
+            print(
+                f"toolbox: tools/README.md lists all {len(rows)} tools and is current"
+            )
             return 0
-        print("toolbox: tools/README.md is STALE. Run "
-              "`python tools/toolbox.py --write`", file=sys.stderr)
+        print(
+            "toolbox: tools/README.md is STALE. Run `python tools/toolbox.py --write`",
+            file=sys.stderr,
+        )
         return 1
     if a.write:
         README.write_text(text, encoding="utf-8", newline="\n")
@@ -215,6 +227,7 @@ def main(argv=None) -> int:
 
 def self_test() -> int:
     import tempfile
+
     fails, checks = [], 0
 
     def want(label, cond):
@@ -228,54 +241,69 @@ def self_test() -> int:
         d = Path(tmp)
         (d / "lane-one.py").write_text(
             '#!/usr/bin/env python3\n"""lane-one.py: does the first thing."""\n'
-            'import sys\n--self-test\n', encoding="utf-8")
+            "import sys\n--self-test\n",
+            encoding="utf-8",
+        )
         (d / "lane-two.py").write_text(
-            '"""lane-two.py: does the second thing."""\n', encoding="utf-8")
+            '"""lane-two.py: does the second thing."""\n', encoding="utf-8"
+        )
         (d / "sieve.py").write_text(
-            '"""sieve.py: drops what is spent."""\n', encoding="utf-8")
+            '"""sieve.py: drops what is spent."""\n', encoding="utf-8"
+        )
         (d / "bare.py").write_text("import os\n", encoding="utf-8")
         (d / "drivers.cmd").write_text(
-            "REM drivers.cmd: opens the view.\n", encoding="utf-8")
+            "REM drivers.cmd: opens the view.\n", encoding="utf-8"
+        )
         (d / "notes.txt").write_text("ignored\n", encoding="utf-8")
 
         rows = survey(d)
         by = {r["name"]: r for r in rows}
-        want("only tool suffixes are surveyed",
-             set(by) == {"lane-one.py", "lane-two.py", "sieve.py", "bare.py",
-                         "drivers.cmd"})
-        want("the purpose comes from the docstring, with the name stripped",
-             by["lane-one.py"]["purpose"] == "does the first thing.")
-        want("a .cmd's purpose comes from its first REM line",
-             by["drivers.cmd"]["purpose"] == "opens the view.")
+        want(
+            "only tool suffixes are surveyed",
+            set(by)
+            == {"lane-one.py", "lane-two.py", "sieve.py", "bare.py", "drivers.cmd"},
+        )
+        want(
+            "the purpose comes from the docstring, with the name stripped",
+            by["lane-one.py"]["purpose"] == "does the first thing.",
+        )
+        want(
+            "a .cmd's purpose comes from its first REM line",
+            by["drivers.cmd"]["purpose"] == "opens the view.",
+        )
         # NEVER INVENTED. Red-proven by returning the filename as a fallback:
         # a tool with no description then reads as documented.
-        want("a tool with no docstring says so rather than being guessed at",
-             by["bare.py"]["purpose"] == "(no docstring)")
+        want(
+            "a tool with no docstring says so rather than being guessed at",
+            by["bare.py"]["purpose"] == "(no docstring)",
+        )
         want("a self-test is detected", by["lane-one.py"]["self_test"] is True)
-        want("and its absence is detected",
-             by["lane-two.py"]["self_test"] is False)
+        want("and its absence is detected", by["lane-two.py"]["self_test"] is False)
 
         # A GROUP NEEDS MORE THAN ONE MEMBER, so a lone tool does not invent a
         # section of one.
-        want("a shared prefix becomes a group",
-             by["lane-one.py"]["group"] == GROUPS["lane"])
-        want("a lone tool falls into the catch-all",
-             by["sieve.py"]["group"] == OTHER)
+        want(
+            "a shared prefix becomes a group",
+            by["lane-one.py"]["group"] == GROUPS["lane"],
+        )
+        want("a lone tool falls into the catch-all", by["sieve.py"]["group"] == OTHER)
 
         out = render(rows)
         want("the index says how many tools it lists", "5 tools" in out)
-        want("it names a tool with no self-test in bold, as a finding",
-             "| `lane-two.py` |" in out and "**no**" in out)
+        want(
+            "it names a tool with no self-test in bold, as a finding",
+            "| `lane-two.py` |" in out and "**no**" in out,
+        )
         want("it warns that it is generated", "GENERATED" in out)
-        want("every surveyed tool appears",
-             all(f"`{n}`" in out for n in by))
+        want("every surveyed tool appears", all(f"`{n}`" in out for n in by))
         # STABLE OUTPUT, or --check would report drift on every run.
         want("rendering twice gives the same bytes", render(survey(d)) == out)
 
     real_rows = survey(HERE)
-    want("the real tools directory surveys without error",
-         bool(real_rows) and any(r["name"] == Path(__file__).name
-                                 for r in real_rows))
+    want(
+        "the real tools directory surveys without error",
+        bool(real_rows) and any(r["name"] == Path(__file__).name for r in real_rows),
+    )
 
     if fails:
         print(f"\ntoolbox self-test: {len(fails)} of {checks} FAILED")

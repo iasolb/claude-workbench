@@ -30,16 +30,16 @@ TOOLS = pathlib.Path(__file__).resolve().parent
 
 # The fixed order. Changing it breaks the landing, so it lives in ONE place.
 STEPS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("archive the finished order out of the live queue",
-     ("apply-triage.py", "--archive")),
+    (
+        "archive the finished order out of the live queue",
+        ("apply-triage.py", "--archive"),
+    ),
     ("tell the store about it", ("jobsync.py",)),
-    ("record the landing and clear the lane litter",
-     ("after-lane.py", "--apply")),
+    ("record the landing and clear the lane litter", ("after-lane.py", "--apply")),
 )
 
 
-def run_step(script: str, args: tuple[str, ...],
-             runner=None) -> tuple[int, str]:
+def run_step(script: str, args: tuple[str, ...], runner=None) -> tuple[int, str]:
     """(exit_code, output). The code decides; the output is for a person."""
     argv = [sys.executable, str(TOOLS / script), *args]
     if runner is not None:
@@ -63,9 +63,12 @@ def finish(dry_run: bool = False, runner=None) -> int:
         if out.strip():
             print(out.rstrip())
         if code != 0:
-            print(f"finish-landing: STOPPED at {script}, exit {code}. The "
-                  f"remaining steps were NOT run, because they depend on this "
-                  f"one.", file=sys.stderr)
+            print(
+                f"finish-landing: STOPPED at {script}, exit {code}. The "
+                f"remaining steps were NOT run, because they depend on this "
+                f"one.",
+                file=sys.stderr,
+            )
             return code
     if not dry_run:
         print("finish-landing: landing finished, all three steps exited 0")
@@ -82,12 +85,12 @@ def self_test() -> int:
         if not cond:
             fails.append(f"{label}  [got {got!r}]")
 
-    want([s for _, s in STEPS][0][0] == "apply-triage.py",
-         "archiving comes FIRST, or after-lane cannot see the order")
-    want([s for _, s in STEPS][1][0] == "jobsync.py",
-         "syncing the store comes second")
-    want([s for _, s in STEPS][2][0] == "after-lane.py",
-         "recording comes last")
+    want(
+        [s for _, s in STEPS][0][0] == "apply-triage.py",
+        "archiving comes FIRST, or after-lane cannot see the order",
+    )
+    want([s for _, s in STEPS][1][0] == "jobsync.py", "syncing the store comes second")
+    want([s for _, s in STEPS][2][0] == "after-lane.py", "recording comes last")
 
     calls: list[list[str]] = []
 
@@ -106,11 +109,15 @@ def self_test() -> int:
         calls.append(argv)
         return 4, "no"
 
-    want(finish(runner=fail_first) == 4,
-         "a failing step's exit code is returned, not swallowed")
-    want(len(calls) == 1,
-         "and NOTHING after it ran, because the steps depend on each other",
-         len(calls))
+    want(
+        finish(runner=fail_first) == 4,
+        "a failing step's exit code is returned, not swallowed",
+    )
+    want(
+        len(calls) == 1,
+        "and NOTHING after it ran, because the steps depend on each other",
+        len(calls),
+    )
 
     calls.clear()
     want(finish(dry_run=True, runner=ok) == 0, "a dry run exits 0")

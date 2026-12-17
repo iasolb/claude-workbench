@@ -22,6 +22,7 @@ DECLARED SCOPE, enumerated, never inferred:
             whatever it does.
   decides : NOTHING. It reports an exit code.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -39,7 +40,8 @@ HERE = Path(__file__).resolve().parent
 def _load(name: str):
     """Import a sibling tool whose filename has a hyphen."""
     spec = importlib.util.spec_from_file_location(
-        name.replace("-", "_"), Path(__file__).resolve().parent / f"{name}.py")
+        name.replace("-", "_"), Path(__file__).resolve().parent / f"{name}.py"
+    )
     mod = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
     spec.loader.exec_module(mod)
@@ -67,9 +69,15 @@ def configured_repo_roots() -> dict[str, str]:
         value = json.loads(raw)
     except json.JSONDecodeError:
         return {}
-    return ({str(slug): str(path) for slug, path in value.items()
-             if isinstance(slug, str) and isinstance(path, str)}
-            if isinstance(value, dict) else {})
+    return (
+        {
+            str(slug): str(path)
+            for slug, path in value.items()
+            if isinstance(slug, str) and isinstance(path, str)
+        }
+        if isinstance(value, dict)
+        else {}
+    )
 
 
 def frontmatter(text: str) -> dict:
@@ -78,7 +86,7 @@ def frontmatter(text: str) -> dict:
     if not text.startswith("---"):
         return out
     end = text.find("\n---", 3)
-    for line in text[3: end if end > 0 else len(text)].splitlines():
+    for line in text[3 : end if end > 0 else len(text)].splitlines():
         line = line.strip()
         if line and not line.startswith("#") and ":" in line:
             k, v = line.split(":", 1)
@@ -91,13 +99,15 @@ def find_order(stem: str):
     for cand in (ORDERS / f"{stem}.md", ORDERS / "done" / f"{stem}.md"):
         if cand.is_file():
             return cand
-    matches = sorted(ORDERS.glob(f"{stem}*.md")) + \
-        sorted((ORDERS / "done").glob(f"{stem}*.md"))
+    matches = sorted(ORDERS.glob(f"{stem}*.md")) + sorted(
+        (ORDERS / "done").glob(f"{stem}*.md")
+    )
     return matches[0] if matches else None
 
 
-def where(fm: dict, here: bool = False,
-          repo_roots: dict[str, str] | None = None) -> Path | None:
+def where(
+    fm: dict, here: bool = False, repo_roots: dict[str, str] | None = None
+) -> Path | None:
     """The directory the gate must run in: the lane worktree.
 
     NEVER the caller's cwd, which is the whole bug this tool exists for.
@@ -132,14 +142,20 @@ def where(fm: dict, here: bool = False,
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="run-gate")
     ap.add_argument("stem", nargs="?", help="order stem, or its number")
-    ap.add_argument("--here", action="store_true",
-                    help="this checkout IS the lane (a driver pod); do not "
-                         "look for a worktree beside it")
-    ap.add_argument("--in", dest="in_dir",
-                    help="run the gate in THIS directory, e.g. the scratch copy "
-                         "an order's spec was generated from: an order is not "
-                         "launched until its exact gate is green there (order "
-                         "173 asked for 10 passes from ids selecting 9)")
+    ap.add_argument(
+        "--here",
+        action="store_true",
+        help="this checkout IS the lane (a driver pod); do not "
+        "look for a worktree beside it",
+    )
+    ap.add_argument(
+        "--in",
+        dest="in_dir",
+        help="run the gate in THIS directory, e.g. the scratch copy "
+        "an order's spec was generated from: an order is not "
+        "launched until its exact gate is green there (order "
+        "173 asked for 10 passes from ids selecting 9)",
+    )
     ap.add_argument("--self-test", action="store_true")
     a = ap.parse_args(argv)
 
@@ -159,8 +175,11 @@ def main(argv=None) -> int:
         # A MISSING GATE IS NOT A PASS. Order 73 has no gate field and the queue
         # correctly refuses to launch it; saying "green" here would be the
         # silence-and-success fault.
-        print(f"run-gate: {path.stem} declares NO gate, so nothing can decide "
-              f"whether it is done.", file=sys.stderr)
+        print(
+            f"run-gate: {path.stem} declares NO gate, so nothing can decide "
+            f"whether it is done.",
+            file=sys.stderr,
+        )
         return 2
 
     cwd = Path(a.in_dir) if a.in_dir else where(fm, here=a.here)
@@ -168,10 +187,12 @@ def main(argv=None) -> int:
         print(f"run-gate: --in {a.in_dir} is not a directory", file=sys.stderr)
         return 2
     if cwd is None:
-        print(f"run-gate: {path.stem} names repo {fm.get('repo')!r}, which is "
-              f"not the memory bank checkout. Pass --in with the correct "
-              f"checkout rather than guessing.",
-              file=sys.stderr)
+        print(
+            f"run-gate: {path.stem} names repo {fm.get('repo')!r}, which is "
+            f"not the memory bank checkout. Pass --in with the correct "
+            f"checkout rather than guessing.",
+            file=sys.stderr,
+        )
         return 2
     # RESOLVE THE GATE FOR THIS MACHINE BEFORE RUNNING IT. 183 stored gates name
     # the system interpreter by absolute Windows path and many name their script
@@ -189,9 +210,16 @@ def main(argv=None) -> int:
         print(f"  (stored as {gate.strip()})")
     print("-" * 70)
 
-    proc = subprocess.run(runnable, shell=True, cwd=str(cwd),
-                          capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=1800)
+    proc = subprocess.run(
+        runnable,
+        shell=True,
+        cwd=str(cwd),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=1800,
+    )
     out = (proc.stdout or "") + (proc.stderr or "")
     for line in out.splitlines()[-40:]:
         print(line)
@@ -205,10 +233,12 @@ def main(argv=None) -> int:
         # not done the work. The farm integration suite is the same shape at
         # scale: 318 tests, 318 skips, exit 0, read as green for weeks.
         # This is golden rule 3, silence and success must never look alike.
-        print("EXIT 0 but EVERY TEST SKIPPED, so the gate proved NOTHING and is "
-              "reported RED. A skip is not a pass: whatever the gate needed "
-              "(a database, a fixture, an import) was not there, and the run "
-              "asserted nothing. Fix the precondition or the gate.")
+        print(
+            "EXIT 0 but EVERY TEST SKIPPED, so the gate proved NOTHING and is "
+            "reported RED. A skip is not a pass: whatever the gate needed "
+            "(a database, a fixture, an import) was not there, and the run "
+            "asserted nothing. Fix the precondition or the gate."
+        )
         print(f"EXIT {rc} -> treated as 1 (RED: all skipped)")
         return 1
     print(f"EXIT {rc}  ({'green' if rc == 0 else 'RED'})")
@@ -238,6 +268,7 @@ def all_skipped(out: str) -> bool:
 
 def self_test() -> int:
     import tempfile
+
     fails, checks = [], 0
 
     def want(label, cond):
@@ -247,59 +278,92 @@ def self_test() -> int:
         if not cond:
             fails.append(label)
 
-    want("frontmatter reads a gate",
-         frontmatter("---\ngate: python x.py\nlane: ../worktrees/l\n---\nbody")
-         .get("gate") == "python x.py")
-    want("a file with no frontmatter yields nothing, rather than guessing",
-         frontmatter("just a body") == {})
-    want("a colon inside the value survives",
-         frontmatter("---\ngate: C:\\py.exe -m pytest\n---")
-         .get("gate") == "C:\\py.exe -m pytest")
+    want(
+        "frontmatter reads a gate",
+        frontmatter("---\ngate: python x.py\nlane: ../worktrees/l\n---\nbody").get(
+            "gate"
+        )
+        == "python x.py",
+    )
+    want(
+        "a file with no frontmatter yields nothing, rather than guessing",
+        frontmatter("just a body") == {},
+    )
+    want(
+        "a colon inside the value survives",
+        frontmatter("---\ngate: C:\\py.exe -m pytest\n---").get("gate")
+        == "C:\\py.exe -m pytest",
+    )
     # WHERE IT RUNS is the whole point, so it is asserted directly.
     tmp = Path(tempfile.mkdtemp(prefix="run-gate-selftest-"))
     try:
-        want("a lane that does not exist falls back to the repo, never to the "
-             "caller's cwd", where({"lane": "../worktrees/nope"}) == REPO)
+        want(
+            "a lane that does not exist falls back to the repo, never to the "
+            "caller's cwd",
+            where({"lane": "../worktrees/nope"}) == REPO,
+        )
         farm = tmp / "external-project"
         farm.mkdir()
         repo_roots = {"example-owner/example-project": str(farm)}
-        want("an order naming ANOTHER repo, with no lane on disk, runs in THAT "
-             "configured checkout, never this repository",
-             where({"lane": "../worktrees/nope",
-                    "repo": "example-owner/example-project"},
-                   repo_roots=repo_roots)
-             == farm)
-        want("a repo nobody registered is None, so the caller refuses instead "
-             "of running somewhere plausible",
-             where({"repo": "example-owner/not-registered"},
-                   repo_roots=repo_roots) is None)
-        want("--here ignores a lane that DOES exist, because in a pod the "
-             "clone is the lane and the recorded path names another machine",
-             where({"lane": "../worktrees/anything"}, here=True) == REPO)
+        want(
+            "an order naming ANOTHER repo, with no lane on disk, runs in THAT "
+            "configured checkout, never this repository",
+            where(
+                {"lane": "../worktrees/nope", "repo": "example-owner/example-project"},
+                repo_roots=repo_roots,
+            )
+            == farm,
+        )
+        want(
+            "a repo nobody registered is None, so the caller refuses instead "
+            "of running somewhere plausible",
+            where({"repo": "example-owner/not-registered"}, repo_roots=repo_roots)
+            is None,
+        )
+        want(
+            "--here ignores a lane that DOES exist, because in a pod the "
+            "clone is the lane and the recorded path names another machine",
+            where({"lane": "../worktrees/anything"}, here=True) == REPO,
+        )
         want("and no lane at all also means the repo", where({}) == REPO)
     finally:
         import shutil
+
         shutil.rmtree(tmp, ignore_errors=True)
     # A SKIP IS NOT A PASS (2026-09-14). Order 120's gate printed
     # "1 skipped in 0.04s", exited 0, and the driver had not done the work.
     # These fixtures are REAL pytest summary lines, not invented ones.
-    want("a run where everything skipped is NOT green",
-         all_skipped("s                             [100%]\n1 skipped in 0.04s"))
-    want("318 skipped and nothing else is NOT green, which is the farm "
-         "integration suite exactly",
-         all_skipped("318 skipped, 2 warnings in 41.02s"))
-    want("but a run with real passes beside skips IS green, or every suite "
-         "with one skipped test would go red",
-         not all_skipped("1879 passed, 4 skipped in 63.11s"))
-    want("and a FAILING run is left alone to report its own exit code",
-         not all_skipped("2 failed, 3 skipped in 1.20s"))
-    want("a gate with NO pytest summary at all is never guessed about: a "
-         "linter or a plain script keeps its own exit code",
-         not all_skipped("check-repo-proposal: 20 rows, all good"))
-    want("zero skipped is not 'all skipped'",
-         not all_skipped("0 skipped, 5 passed in 0.10s"))
-    want("an order with no gate is not silently treated as passing",
-         frontmatter("---\norder: 73\n---").get("gate") is None)
+    want(
+        "a run where everything skipped is NOT green",
+        all_skipped("s                             [100%]\n1 skipped in 0.04s"),
+    )
+    want(
+        "318 skipped and nothing else is NOT green, which is the farm "
+        "integration suite exactly",
+        all_skipped("318 skipped, 2 warnings in 41.02s"),
+    )
+    want(
+        "but a run with real passes beside skips IS green, or every suite "
+        "with one skipped test would go red",
+        not all_skipped("1879 passed, 4 skipped in 63.11s"),
+    )
+    want(
+        "and a FAILING run is left alone to report its own exit code",
+        not all_skipped("2 failed, 3 skipped in 1.20s"),
+    )
+    want(
+        "a gate with NO pytest summary at all is never guessed about: a "
+        "linter or a plain script keeps its own exit code",
+        not all_skipped("check-repo-proposal: 20 rows, all good"),
+    )
+    want(
+        "zero skipped is not 'all skipped'",
+        not all_skipped("0 skipped, 5 passed in 0.10s"),
+    )
+    want(
+        "an order with no gate is not silently treated as passing",
+        frontmatter("---\norder: 73\n---").get("gate") is None,
+    )
 
     print("self-test: %d check(s), %d failure(s)" % (checks, len(fails)))
     return 1 if fails else 0

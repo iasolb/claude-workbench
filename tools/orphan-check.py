@@ -44,7 +44,7 @@ import tempfile
 TOOLS = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS))
 
-import machinelib
+import machinelib  # noqa: E402
 
 STATE_CLEAN = "clean"
 STATE_DIRTY = "dirty"
@@ -62,8 +62,9 @@ REASONS = {
 def run(cmd: list[str]) -> subprocess.CompletedProcess:
     """Run a command. Decode as utf-8 with replacement so one odd byte can
     never crash a scan (lint.py's _git documents the same Windows failure)."""
-    return subprocess.run(cmd, capture_output=True, text=True,
-                          encoding="utf-8", errors="replace")
+    return subprocess.run(
+        cmd, capture_output=True, text=True, encoding="utf-8", errors="replace"
+    )
 
 
 def _git(cwd: pathlib.Path, *args: str) -> subprocess.CompletedProcess:
@@ -85,7 +86,7 @@ def owned_dirs(repos: list[str]) -> set[pathlib.Path]:
             continue
         for line in res.stdout.splitlines():
             if line.startswith("worktree "):
-                raw = line[len("worktree "):].strip()
+                raw = line[len("worktree ") :].strip()
                 if raw:
                     owned.add(pathlib.Path(raw).resolve())
     return owned
@@ -193,8 +194,7 @@ def known_repos() -> list[str]:
 
 def _init_repo(path: pathlib.Path) -> None:
     run(["git", "init", "-b", "main", str(path)])
-    run(["git", "-C", str(path), "config", "user.email",
-         "self-test"])
+    run(["git", "-C", str(path), "config", "user.email", "self-test"])
     run(["git", "-C", str(path), "config", "user.name", "Self Test"])
 
 
@@ -205,8 +205,7 @@ def _commit(repo: pathlib.Path, rel: str, content: str, msg: str) -> None:
     run(["git", "-C", str(repo), "add", "-A"])
     res = run(["git", "-C", str(repo), "commit", "-m", msg])
     if res.returncode != 0:
-        raise RuntimeError(f"fixture commit failed: "
-                           f"{res.stderr.strip()[:200]}")
+        raise RuntimeError(f"fixture commit failed: {res.stderr.strip()[:200]}")
 
 
 def self_test() -> int:
@@ -227,8 +226,9 @@ def self_test() -> int:
         if not cond:
             fails.append(label)
 
-    with tempfile.TemporaryDirectory(prefix="orphan-selftest-",
-                                     ignore_cleanup_errors=True) as td:
+    with tempfile.TemporaryDirectory(
+        prefix="orphan-selftest-", ignore_cleanup_errors=True
+    ) as td:
         tmp = pathlib.Path(td)
         root = tmp / "worktrees"
         root.mkdir()
@@ -239,8 +239,7 @@ def self_test() -> int:
         _init_repo(repo_a)
         _commit(repo_a, "base.txt", "base\n", "base")
         owned_a = root / "ownedA"
-        run(["git", "-C", str(repo_a), "worktree", "add", "-b", "ownedA",
-             str(owned_a)])
+        run(["git", "-C", str(repo_a), "worktree", "add", "-b", "ownedA", str(owned_a)])
 
         # REPO B OWNS THE ORPHANS AND IS NEVER ASKED. It has a bare remote so
         # the `clean` fixture has somewhere real to push to and the `unpushed`
@@ -253,27 +252,55 @@ def self_test() -> int:
         run(["git", "-C", str(repo_b), "remote", "add", "origin", str(bare)])
         run(["git", "-C", str(repo_b), "push", "-u", "origin", "main"])
 
-        orphan_b = root / "orphanB"   # dirty: an uncommitted change
-        run(["git", "-C", str(repo_b), "worktree", "add", "-b", "orphanB",
-             str(orphan_b)])
+        orphan_b = root / "orphanB"  # dirty: an uncommitted change
+        run(
+            [
+                "git",
+                "-C",
+                str(repo_b),
+                "worktree",
+                "add",
+                "-b",
+                "orphanB",
+                str(orphan_b),
+            ]
+        )
         (orphan_b / "new.txt").write_text("uncommitted\n", encoding="utf-8")
 
-        orphan_c = root / "orphanC"   # unpushed: a commit on no remote branch
-        run(["git", "-C", str(repo_b), "worktree", "add", "-b", "orphanC",
-             str(orphan_c)])
+        orphan_c = root / "orphanC"  # unpushed: a commit on no remote branch
+        run(
+            [
+                "git",
+                "-C",
+                str(repo_b),
+                "worktree",
+                "add",
+                "-b",
+                "orphanC",
+                str(orphan_c),
+            ]
+        )
         _commit(orphan_c, "work.txt", "unpushed work\n", "unpushed work")
 
-        orphan_d = root / "orphanD"   # clean: a commit reachable from a remote
-        run(["git", "-C", str(repo_b), "worktree", "add", "-b", "orphanD",
-             str(orphan_d)])
+        orphan_d = root / "orphanD"  # clean: a commit reachable from a remote
+        run(
+            [
+                "git",
+                "-C",
+                str(repo_b),
+                "worktree",
+                "add",
+                "-b",
+                "orphanD",
+                str(orphan_d),
+            ]
+        )
         _commit(orphan_d, "work.txt", "x" * 2048, "pushed work")
-        res = run(["git", "-C", str(orphan_d), "push", "-u", "origin",
-                   "orphanD"])
+        res = run(["git", "-C", str(orphan_d), "push", "-u", "origin", "orphanD"])
         if res.returncode != 0:
-            raise RuntimeError(f"fixture push failed: "
-                               f"{res.stderr.strip()[:200]}")
+            raise RuntimeError(f"fixture push failed: {res.stderr.strip()[:200]}")
 
-        notgit = root / "notgit"      # unknown: not a git checkout at all
+        notgit = root / "notgit"  # unknown: not a git checkout at all
         notgit.mkdir()
         (notgit / "loose.txt").write_text("loose\n", encoding="utf-8")
 
@@ -281,57 +308,63 @@ def self_test() -> int:
         candidates, total, owned_here = scan(root, repos)
         names = {p.name: state for p, state in candidates}
 
-        want("a directory registered to a repo is NOT reported",
-             "ownedA" not in names)
-        want("an unregistered directory IS reported",
-             all(n in names for n in
-                 ("orphanB", "orphanC", "orphanD", "notgit")))
+        want("a directory registered to a repo is NOT reported", "ownedA" not in names)
+        want(
+            "an unregistered directory IS reported",
+            all(n in names for n in ("orphanB", "orphanC", "orphanD", "notgit")),
+        )
         want("a non-git directory is reported too", "notgit" in names)
         want("scan counted the owned worktree", owned_here == 1 and total == 5)
 
-        want("uncommitted changes classify dirty",
-             names.get("orphanB") == STATE_DIRTY)
-        want("a commit on no remote branch classifies unpushed",
-             names.get("orphanC") == STATE_UNPUSHED)
-        want("commits all on a remote classify clean",
-             names.get("orphanD") == STATE_CLEAN)
-        want("a non-git directory classifies unknown",
-             names.get("notgit") == STATE_UNKNOWN)
+        want("uncommitted changes classify dirty", names.get("orphanB") == STATE_DIRTY)
+        want(
+            "a commit on no remote branch classifies unpushed",
+            names.get("orphanC") == STATE_UNPUSHED,
+        )
+        want(
+            "commits all on a remote classify clean",
+            names.get("orphanD") == STATE_CLEAN,
+        )
+        want(
+            "a non-git directory classifies unknown",
+            names.get("notgit") == STATE_UNKNOWN,
+        )
 
         # WITHOUT --apply NOTHING IS DELETED: the classification pass is the
         # whole read-only surface of the tool.
         for name in ("orphanB", "orphanC", "orphanD", "notgit", "ownedA"):
-            want(f"read-only run leaves {name} in place",
-                 (root / name).is_dir())
+            want(f"read-only run leaves {name} in place", (root / name).is_dir())
 
-        want("reclaimable size counts only clean candidates",
-             reclaimable(candidates) == tree_size(orphan_d))
+        want(
+            "reclaimable size counts only clean candidates",
+            reclaimable(candidates) == tree_size(orphan_d),
+        )
         want("the clean fixture contributes size", tree_size(orphan_d) > 0)
 
         # --apply removes exactly the clean candidate and refuses the rest.
         code = main(["--root", str(root), "--repos", str(repo_a), "--apply"])
         want("--apply exits 0", code == 0)
-        want("--apply removed the clean orphan",
-             not (root / "orphanD").is_dir())
+        want("--apply removed the clean orphan", not (root / "orphanD").is_dir())
         want("--apply refused the dirty orphan", (root / "orphanB").is_dir())
-        want("--apply refused the unpushed orphan",
-             (root / "orphanC").is_dir())
+        want("--apply refused the unpushed orphan", (root / "orphanC").is_dir())
         want("--apply refused the unknown orphan", (root / "notgit").is_dir())
-        want("--apply left the owned worktree alone",
-             (root / "ownedA").is_dir())
+        want("--apply left the owned worktree alone", (root / "ownedA").is_dir())
 
         # A second scan agrees the clean one is gone and the refused ones are
         # still candidates.
         again, _t, _o = scan(root, repos)
         again_names = {p.name: s for p, s in again}
-        want("after apply the clean candidate is no longer scanned",
-             "orphanD" not in again_names)
-        want("after apply the refused candidates are still reported",
-             all(n in again_names for n in ("orphanB", "orphanC", "notgit")))
+        want(
+            "after apply the clean candidate is no longer scanned",
+            "orphanD" not in again_names,
+        )
+        want(
+            "after apply the refused candidates are still reported",
+            all(n in again_names for n in ("orphanB", "orphanC", "notgit")),
+        )
 
     if fails:
-        print(f"\norphan-check self-test FAIL: "
-              f"{len(fails)} failing assertion(s)")
+        print(f"\norphan-check self-test FAIL: {len(fails)} failing assertion(s)")
         for f in fails:
             print(f"  {f}")
         return 1
@@ -343,22 +376,27 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(
         prog="orphan-check",
         description="Report directories under the worktrees root that no "
-                    "known repo owns; --apply removes only `clean` ones.")
-    ap.add_argument("--root",
-                    help="worktrees root (default: the memory bank's)")
-    ap.add_argument("--repos",
-                    help="comma-separated repo paths to ask (default: "
-                         "the memory bank checkout)")
-    ap.add_argument("--apply", action="store_true",
-                    help="remove `clean` orphan candidates")
+        "known repo owns; --apply removes only `clean` ones.",
+    )
+    ap.add_argument("--root", help="worktrees root (default: the memory bank's)")
+    ap.add_argument(
+        "--repos",
+        help="comma-separated repo paths to ask (default: the memory bank checkout)",
+    )
+    ap.add_argument(
+        "--apply", action="store_true", help="remove `clean` orphan candidates"
+    )
     ap.add_argument("--self-test", action="store_true")
     a = ap.parse_args(argv)
 
     if a.self_test:
         return self_test()
 
-    root = (pathlib.Path(a.root)
-            if a.root else machinelib.memory_bank_root().parent / "worktrees")
+    root = (
+        pathlib.Path(a.root)
+        if a.root
+        else machinelib.memory_bank_root().parent / "worktrees"
+    )
     if a.repos:
         repos = [p.strip() for p in a.repos.split(",") if p.strip()]
     else:
@@ -372,8 +410,10 @@ def main(argv=None) -> int:
 
     clean_count = sum(1 for _p, s in candidates if s == STATE_CLEAN)
     print(f"orphan-check: scanning {root}")
-    print(f"  {total} directories, {owned_here} owned by a repo, "
-          f"{len(candidates)} orphan candidate(s)")
+    print(
+        f"  {total} directories, {owned_here} owned by a repo, "
+        f"{len(candidates)} orphan candidate(s)"
+    )
     for path, state in candidates:
         print(f"  {state:9} {path.name:<30} {REASONS[state]}")
 
@@ -383,15 +423,19 @@ def main(argv=None) -> int:
             print(f"  removed  {name}")
         for name, err in failures:
             print(f"  FAILED   {name}: {err}")
-        print(f"\nremoved {len(removed)} clean candidate(s), "
-              f"{len(failures)} removal(s) failed; "
-              f"{len(candidates) - clean_count} non-clean refused")
+        print(
+            f"\nremoved {len(removed)} clean candidate(s), "
+            f"{len(failures)} removal(s) failed; "
+            f"{len(candidates) - clean_count} non-clean refused"
+        )
         return 1 if failures else 0
 
     size = reclaimable(candidates)
-    print(f"\nreclaimable if cleaned: {human(size)} across {clean_count} "
-          f"clean candidate(s); nothing removed (read-only, pass --apply to "
-          f"remove)")
+    print(
+        f"\nreclaimable if cleaned: {human(size)} across {clean_count} "
+        f"clean candidate(s); nothing removed (read-only, pass --apply to "
+        f"remove)"
+    )
     return 0
 
 

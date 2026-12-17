@@ -30,11 +30,17 @@ FAKE_GH = "gh" + "p_" + "FakeFake" * 3
 FAKE_BEARER = "abc" + "DEF123" * 3
 
 REDACT = [
-    (f'python3 set-env.py "PRIMARY_APPLICATION_SECRET={FAKE_B64}"', FAKE_B64,
-     "PRIMARY_APPLICATION_SECRET=[REDACTED]"),
+    (
+        f'python3 set-env.py "PRIMARY_APPLICATION_SECRET={FAKE_B64}"',
+        FAKE_B64,
+        "PRIMARY_APPLICATION_SECRET=[REDACTED]",
+    ),
     (f"gh auth login --with-token {FAKE_GH}", FAKE_GH, "[REDACTED]"),
-    (f'curl -H "Authorization: Bearer {FAKE_BEARER}" http://x', FAKE_BEARER,
-     "Bearer [REDACTED]"),
+    (
+        f'curl -H "Authorization: Bearer {FAKE_BEARER}" http://x',
+        FAKE_BEARER,
+        "Bearer [REDACTED]",
+    ),
 ]
 KEEP = [
     "git -C /c/repo status --short",
@@ -63,13 +69,26 @@ def ps1_rows(cmds: list) -> str:
         conf.write_text(f"REPO_PATH={tmp / 'repo'}\nMACHINE_BRANCH=testenv\n")
         env = dict(os.environ, WORKBENCH_CONF=str(conf))
         for c in cmds:
-            payload = {"hook_event_name": "PermissionRequest", "tool_name": "Bash",
-                       "tool_input": {"command": c}}
+            payload = {
+                "hook_event_name": "PermissionRequest",
+                "tool_name": "Bash",
+                "tool_input": {"command": c},
+            }
             subprocess.run(
-                ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
-                 "-File", str(HERE / "prompt-log.ps1")],
-                input=json.dumps(payload), capture_output=True, text=True,
-                env=env, timeout=60)
+                [
+                    "powershell.exe",
+                    "-NoProfile",
+                    "-ExecutionPolicy",
+                    "Bypass",
+                    "-File",
+                    str(HERE / "prompt-log.ps1"),
+                ],
+                input=json.dumps(payload),
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=60,
+            )
         log = tmp / "repo" / "prompts" / "testenv.tsv"
         return log.read_text(encoding="utf-8-sig") if log.is_file() else ""
     finally:
@@ -81,8 +100,13 @@ def sh_perl(cmd: str) -> str:
     block = re.search(r"perl -pe '(.*?)'\)", text, re.S)
     if not block:
         return "<no perl block found in prompt-log.sh>"
-    out = subprocess.run(["perl", "-pe", block.group(1)], input=cmd,
-                         capture_output=True, text=True, timeout=30)
+    out = subprocess.run(
+        ["perl", "-pe", block.group(1)],
+        input=cmd,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
     return out.stdout
 
 
@@ -90,10 +114,15 @@ def main() -> int:
     if shutil.which("powershell.exe"):
         print("=== prompt-log.ps1, end to end ===")
         rows = ps1_rows([c for c, _, _ in REDACT] + KEEP)
-        want("the log was written at all", rows.count("\n") >= 1 + len(REDACT) + len(KEEP),
-             repr(rows[:200]))
-        for c, secret, shown in REDACT:
-            want(f"ps1 hides the value in: {shown}", secret not in rows and shown in rows)
+        want(
+            "the log was written at all",
+            rows.count("\n") >= 1 + len(REDACT) + len(KEEP),
+            repr(rows[:200]),
+        )
+        for c, secret, shown in REDACT:  # noqa: B007
+            want(
+                f"ps1 hides the value in: {shown}", secret not in rows and shown in rows
+            )
         for c in KEEP:
             want(f"ps1 keeps unchanged: {c}", c in rows, repr(rows[-300:]))
     else:
@@ -102,7 +131,11 @@ def main() -> int:
         print("=== prompt-log.sh's perl block, same samples ===")
         for c, secret, shown in REDACT:
             got = sh_perl(c)
-            want(f"sh hides the value in: {shown}", secret not in got and shown in got, got)
+            want(
+                f"sh hides the value in: {shown}",
+                secret not in got and shown in got,
+                got,
+            )
         for c in KEEP:
             got = sh_perl(c)
             want(f"sh keeps unchanged: {c}", got == c, got)

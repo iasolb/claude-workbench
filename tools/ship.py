@@ -59,12 +59,21 @@ def pr_url(text: str) -> str:
     return m.group(0) if m else ""
 
 
-def ship(repo: pathlib.Path, branch: str, title: str, body_file: pathlib.Path,
-         gate: str, paths: list[str], base: str = "main",
-         dry_run: bool = False) -> int:
+def ship(
+    repo: pathlib.Path,
+    branch: str,
+    title: str,
+    body_file: pathlib.Path,
+    gate: str,
+    paths: list[str],
+    base: str = "main",
+    dry_run: bool = False,
+) -> int:
     if not paths:
-        say("REFUSED: no paths given. Committing by pathspec is not optional; a "
-            "bare commit takes whatever a parallel session staged.")
+        say(
+            "REFUSED: no paths given. Committing by pathspec is not optional; a "
+            "bare commit takes whatever a parallel session staged."
+        )
         return 2
     if not body_file.exists():
         say(f"REFUSED: body file {body_file} does not exist")
@@ -102,8 +111,19 @@ def ship(repo: pathlib.Path, branch: str, title: str, body_file: pathlib.Path,
             say(f"FAILED: {r.stderr.strip() or r.stdout.strip()}")
             return 4
 
-    create = ["gh", "pr", "create", "--head", branch, "--base", base,
-              "--title", title, "--body-file", str(body_file)]
+    create = [
+        "gh",
+        "pr",
+        "create",
+        "--head",
+        branch,
+        "--base",
+        base,
+        "--title",
+        title,
+        "--body-file",
+        str(body_file),
+    ]
     say(" ".join(create))
     if dry_run:
         say("dry-run: stopping before the pull request")
@@ -136,9 +156,16 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("paths", nargs="*")
     args = ap.parse_args(argv)
-    return ship(pathlib.Path(args.repo), args.branch, args.title,
-                pathlib.Path(args.body_file), args.gate, args.paths,
-                args.base, args.dry_run)
+    return ship(
+        pathlib.Path(args.repo),
+        args.branch,
+        args.title,
+        pathlib.Path(args.body_file),
+        args.gate,
+        args.paths,
+        args.base,
+        args.dry_run,
+    )
 
 
 # --------------------------------------------------------------------------- #
@@ -159,26 +186,39 @@ def self_test() -> int:
 
     # No paths is a refusal, not a plain commit. The whole reason pathspec
     # commits exist here is that sessions share one working tree.
-    want(ship(tmp, "b", "t", body, "exit 0", [], dry_run=True) == 2,
-         "refuses with no paths, rather than committing the whole index")
+    want(
+        ship(tmp, "b", "t", body, "exit 0", [], dry_run=True) == 2,
+        "refuses with no paths, rather than committing the whole index",
+    )
 
     # A missing body file is caught before anything is created.
-    want(ship(tmp, "b", "t", tmp / "nope.md", "exit 0", ["x"], dry_run=True) == 2,
-         "refuses when the body file does not exist")
+    want(
+        ship(tmp, "b", "t", tmp / "nope.md", "exit 0", ["x"], dry_run=True) == 2,
+        "refuses when the body file does not exist",
+    )
 
     # THE GATE IS NOT SKIPPABLE and a red one stops before any branch exists.
     # Asserted with a command that really fails, not a stubbed return value.
-    want(ship(tmp, "b", "t", body, "exit 7", ["x"]) == 3,
-         "a red gate stops the whole thing, and nothing was created")
+    want(
+        ship(tmp, "b", "t", body, "exit 7", ["x"]) == 3,
+        "a red gate stops the whole thing, and nothing was created",
+    )
 
     # The URL parser, against gh's real shape: it prints the URL on its own line,
     # sometimes after a notice line.
-    real = ("Warning: 2 uncommitted changes\n"
-            "https://github.com/example-owner/example-repo/pull/87\n")
-    want(pr_url(real) == "https://github.com/example-owner/example-repo/pull/87",
-         "reads the pull-request URL out of gh's real output", pr_url(real))
-    want(pr_url("no url here") == "",
-         "and returns empty rather than a wrong URL when there is none")
+    real = (
+        "Warning: 2 uncommitted changes\n"
+        "https://github.com/example-owner/example-repo/pull/87\n"
+    )
+    want(
+        pr_url(real) == "https://github.com/example-owner/example-repo/pull/87",
+        "reads the pull-request URL out of gh's real output",
+        pr_url(real),
+    )
+    want(
+        pr_url("no url here") == "",
+        "and returns empty rather than a wrong URL when there is none",
+    )
 
     # THE REAL COMMAND SEQUENCE, recorded from a live run with `run` replaced.
     # dry_run is deliberately OFF here: with it on, no command is ever built, so
@@ -200,25 +240,41 @@ def self_test() -> int:
         globals()["run"] = real_run
 
     joined = " | ".join(plan)
-    want(any("checkout -b feature origin/main" in c for c in plan),
-         "the branch is cut from origin/<base>, never from HEAD", plan)
-    want(any(c.endswith("add a.py") for c in plan),
-         "untracked paths are ADDED, because commit by pathspec skips them", plan)
+    want(
+        any("checkout -b feature origin/main" in c for c in plan),
+        "the branch is cut from origin/<base>, never from HEAD",
+        plan,
+    )
+    want(
+        any(c.endswith("add a.py") for c in plan),
+        "untracked paths are ADDED, because commit by pathspec skips them",
+        plan,
+    )
     add_at = next(i for i, c in enumerate(plan) if c.endswith("add a.py"))
     commit_at = next(i for i, c in enumerate(plan) if " commit " in c)
-    want(add_at < commit_at, "and the add happens BEFORE the commit",
-         (add_at, commit_at))
-    want(any("commit -m t -- a.py" in c for c in plan),
-         "the commit is by pathspec, never a bare commit", plan)
-    want("fetch origin" in joined and
-         joined.index("fetch origin") < joined.index("checkout -b"),
-         "and it fetches before branching, so origin/<base> is current", plan)
+    want(
+        add_at < commit_at, "and the add happens BEFORE the commit", (add_at, commit_at)
+    )
+    want(
+        any("commit -m t -- a.py" in c for c in plan),
+        "the commit is by pathspec, never a bare commit",
+        plan,
+    )
+    want(
+        "fetch origin" in joined
+        and joined.index("fetch origin") < joined.index("checkout -b"),
+        "and it fetches before branching, so origin/<base> is current",
+        plan,
+    )
 
-    bad = [(l, x) for ok, l, x in _checks if not ok]
+    bad = [(l, x) for ok, l, x in _checks if not ok]  # noqa: E741
     for ok, label, detail in _checks:
-        print(("PASS  " if ok else "FAIL  ") + label + ("" if ok else f"  [{detail!r}]"))
+        print(
+            ("PASS  " if ok else "FAIL  ") + label + ("" if ok else f"  [{detail!r}]")
+        )
     print(f"\n{len(_checks) - len(bad)}/{len(_checks)} checks passed")
     import shutil
+
     shutil.rmtree(tmp, ignore_errors=True)
     if bad:
         print(f"SELF-TEST FAILED: {len(bad)} check(s)")

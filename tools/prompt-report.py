@@ -48,9 +48,19 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 SHELLS = ("Bash", "PowerShell")
 FILE_TOOLS = ("Read", "Grep", "Glob", "Edit", "Write", "NotebookEdit")
-CMDLETS = ("stop-process", "remove-item", "start-process", "set-content",
-           "new-item", "copy-item", "move-item", "set-scheduledtask",
-           "register-scheduledtask", "start-scheduledtask", "schtasks")
+CMDLETS = (
+    "stop-process",
+    "remove-item",
+    "start-process",
+    "set-content",
+    "new-item",
+    "copy-item",
+    "move-item",
+    "set-scheduledtask",
+    "register-scheduledtask",
+    "start-scheduledtask",
+    "schtasks",
+)
 UNFIXABLE = re.compile(r"(\|\||&&|;|\||(?<![-=])>|\s-c\s|\s-Command\s)")
 
 
@@ -120,8 +130,7 @@ def report(rows) -> str:
         by_cause[classify(row[2], row[3])].append(row)
     total = sum(r[0] for r in rows)
     out = ["%d prompt(s) across %d distinct call(s)" % (total, len(rows))]
-    order = ("entry", "unfixable", "cmdlet", "path", "mcp", "other",
-             "not-a-prompt")
+    order = ("entry", "unfixable", "cmdlet", "path", "mcp", "other", "not-a-prompt")
     for cause in order:
         got = by_cause.get(cause, [])
         if not got:
@@ -143,8 +152,11 @@ def report(rows) -> str:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="prompt-report")
     ap.add_argument("--since", help="YYYY-MM-DD, default 14 days ago")
-    ap.add_argument("--machine", default="windows",
-                    help="log file stem under prompts/ (windows, mac)")
+    ap.add_argument(
+        "--machine",
+        default="windows",
+        help="log file stem under prompts/ (windows, mac)",
+    )
     ap.add_argument("--self-test", action="store_true")
     a = ap.parse_args(argv)
     if a.self_test:
@@ -153,17 +165,24 @@ def main(argv=None) -> int:
     path = REPO / "prompts" / ("%s.tsv" % a.machine)
     rows = load(path, since)
     if rows is None:
-        print("prompt-report: NO LOG at %s. That is could-not-read, not "
-              "zero prompts." % path, file=sys.stderr)
+        print(
+            "prompt-report: NO LOG at %s. That is could-not-read, not "
+            "zero prompts." % path,
+            file=sys.stderr,
+        )
         return 3
     rows, dropped = prefer_exact(rows)
     print("since %s, %s" % (since, path.name))
     if dropped:
-        print("EXACT rows only (from the PermissionRequest hook); %d guessed "
-              "row(s) ignored" % dropped)
+        print(
+            "EXACT rows only (from the PermissionRequest hook); %d guessed "
+            "row(s) ignored" % dropped
+        )
     else:
-        print("GUESSED rows only: each tool is the parent's last call, so a "
-              "subagent's prompt is credited to the wrong command")
+        print(
+            "GUESSED rows only: each tool is the parent's last call, so a "
+            "subagent's prompt is credited to the wrong command"
+        )
     print(report(rows))
     return 0
 
@@ -178,31 +197,51 @@ def self_test() -> int:
         if not cond:
             fails.append(label)
 
-    want("a form is not a permission prompt",
-         classify("AskUserQuestion", '{"questions":[]}') == "not-a-prompt")
-    want("a plain command with no entry is an entry gap",
-         classify("Bash", "/c/x/.venv/Scripts/python.exe -m pytest t -q")
-         == "entry")
-    want("a pipe can never be fixed by an entry",
-         classify("PowerShell", "Get-Process | Select-Object Id") == "unfixable")
-    want("a redirect can never be fixed by an entry",
-         classify("PowerShell", "python.exe tool.py --self-test > out.txt")
-         == "unfixable")
-    want("inline code can never be fixed by an entry",
-         classify("Bash", "python.exe -c import os") == "unfixable")
-    want("a semicolon INSIDE a quoted message is not a chain",
-         classify("Bash", 'git -C r commit -m "a; b" -- p') == "entry")
-    want("Stop-Process is a state-changing cmdlet, not an entry gap",
-         classify("PowerShell", "Stop-Process -Id 1 -Confirm:$false")
-         == "cmdlet")
-    want("a file tool prompting is a path problem",
-         classify("Grep", '{"pattern":"x"}') == "path")
-    want("an MCP tool is its own cause",
-         classify("mcp__scheduled-tasks__run_scheduled_task", "{}") == "mcp")
-    want("entry gaps group by program name, not full path",
-         program("/c/example-home/.venv/Scripts/python.exe -m pytest") == "python.exe")
-    want("a flag like --x=>y is not read as a redirect",
-         classify("Bash", "tool --since=2026 --a=>b") == "entry")
+    want(
+        "a form is not a permission prompt",
+        classify("AskUserQuestion", '{"questions":[]}') == "not-a-prompt",
+    )
+    want(
+        "a plain command with no entry is an entry gap",
+        classify("Bash", "/c/x/.venv/Scripts/python.exe -m pytest t -q") == "entry",
+    )
+    want(
+        "a pipe can never be fixed by an entry",
+        classify("PowerShell", "Get-Process | Select-Object Id") == "unfixable",
+    )
+    want(
+        "a redirect can never be fixed by an entry",
+        classify("PowerShell", "python.exe tool.py --self-test > out.txt")
+        == "unfixable",
+    )
+    want(
+        "inline code can never be fixed by an entry",
+        classify("Bash", "python.exe -c import os") == "unfixable",
+    )
+    want(
+        "a semicolon INSIDE a quoted message is not a chain",
+        classify("Bash", 'git -C r commit -m "a; b" -- p') == "entry",
+    )
+    want(
+        "Stop-Process is a state-changing cmdlet, not an entry gap",
+        classify("PowerShell", "Stop-Process -Id 1 -Confirm:$false") == "cmdlet",
+    )
+    want(
+        "a file tool prompting is a path problem",
+        classify("Grep", '{"pattern":"x"}') == "path",
+    )
+    want(
+        "an MCP tool is its own cause",
+        classify("mcp__scheduled-tasks__run_scheduled_task", "{}") == "mcp",
+    )
+    want(
+        "entry gaps group by program name, not full path",
+        program("/c/example-home/.venv/Scripts/python.exe -m pytest") == "python.exe",
+    )
+    want(
+        "a flag like --x=>y is not read as a redirect",
+        classify("Bash", "tool --since=2026 --a=>b") == "entry",
+    )
 
     with tempfile.TemporaryDirectory(prefix="prompt-report-") as td:
         log = Path(td) / "w.tsv"
@@ -211,23 +250,34 @@ def self_test() -> int:
             "3\t2026-09-01 10:00\t2026-09-20 10:00\t?\tBash\tssh vm uptime\n"
             "1\t2026-09-01 10:00\t2026-09-02 10:00\t?\tBash\told thing\n"
             "2\t2026-09-21 10:00\t2026-09-21 10:00\t?\tAskUserQuestion\t{}\n",
-            encoding="utf-8")
+            encoding="utf-8",
+        )
         rows = load(log, "2026-09-13")
         want("rows older than --since are dropped", len(rows) == 2)
         text = report(rows)
         want("the total counts repeats, not rows", text.startswith("5 prompt(s)"))
         want("the entry gap names its program", "ssh" in text and "entry" in text)
-        want("forms are reported apart, so they never inflate the gaps",
-             "not-a-prompt" in text)
-        want("a missing log is None, distinct from an empty one",
-             load(Path(td) / "absent.tsv", "2026-09-13") is None)
-        mixed = [(1, "2026-09-27", "Grep", "{}", "?"),
-                 (1, "2026-09-27", "Bash", "ssh vm x", "exact")]
+        want(
+            "forms are reported apart, so they never inflate the gaps",
+            "not-a-prompt" in text,
+        )
+        want(
+            "a missing log is None, distinct from an empty one",
+            load(Path(td) / "absent.tsv", "2026-09-13") is None,
+        )
+        mixed = [
+            (1, "2026-09-27", "Grep", "{}", "?"),
+            (1, "2026-09-27", "Bash", "ssh vm x", "exact"),
+        ]
         kept, dropped = prefer_exact(mixed)
-        want("exact rows win over guessed ones once any exist",
-             [r[2] for r in kept] == ["Bash"] and dropped == 1)
-        want("with no exact rows the guessed ones are still reported",
-             prefer_exact(mixed[:1]) == (mixed[:1], 0))
+        want(
+            "exact rows win over guessed ones once any exist",
+            [r[2] for r in kept] == ["Bash"] and dropped == 1,
+        )
+        want(
+            "with no exact rows the guessed ones are still reported",
+            prefer_exact(mixed[:1]) == (mixed[:1], 0),
+        )
 
     print("\n%d check(s), %d failure(s)" % (checks, len(fails)))
     return 1 if fails else 0

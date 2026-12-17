@@ -72,25 +72,35 @@ import re
 import shutil
 import subprocess
 import sys
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
-from typing import Callable, Optional
 
 # The executable is resolved from PATH; set OPENCODE_BIN for an explicit path.
-OPENCODE_BIN = (os.environ.get("OPENCODE_BIN") or
-                shutil.which("opencode") or "opencode")
+OPENCODE_BIN = os.environ.get("OPENCODE_BIN") or shutil.which("opencode") or "opencode"
 
 # Timing files default under ~/.local/share/workbench/state/drivers. Set
 # DRIVERS_DIR when the launcher stores state elsewhere. Order and lane are read
 # from timing files, never guessed; cost and tokens come from the export.
-PROD_DRIVERS = Path(os.environ.get(
-    "DRIVERS_DIR", str(Path.home() / ".local" / "share" /
-                      "workbench" / "state" / "drivers")))
+PROD_DRIVERS = Path(
+    os.environ.get(
+        "DRIVERS_DIR",
+        str(Path.home() / ".local" / "share" / "workbench" / "state" / "drivers"),
+    )
+)
 
 # The ledger schema, one home. docs/cost-ledger-schema.md explains each cell.
 ROW_COLUMNS = [
-    "at", "lane", "order", "model", "input", "output",
-    "cache_read", "cache_write", "gross_amount", "source",
+    "at",
+    "lane",
+    "order",
+    "model",
+    "input",
+    "output",
+    "cache_read",
+    "cache_write",
+    "gross_amount",
+    "source",
 ]
 
 SOURCE_ENDPOINT = "endpoint"
@@ -129,7 +139,9 @@ def _to_iso(created_ms) -> str:
     if created_ms is None:
         return ""
     try:
-        return datetime.fromtimestamp(int(created_ms) / 1000.0).strftime("%Y-%m-%dT%H:%M:%S")
+        return datetime.fromtimestamp(int(created_ms) / 1000.0).strftime(
+            "%Y-%m-%dT%H:%M:%S"
+        )
     except (TypeError, ValueError, OSError):
         return ""
 
@@ -158,7 +170,7 @@ def parse_export(text: str) -> dict:
     try:
         data = json.loads(text[start:])
     except ValueError as exc:
-        raise ShapeError("the export JSON did not parse: %s" % exc)
+        raise ShapeError("the export JSON did not parse: %s" % exc)  # noqa: B904
     info = data.get("info")
     if not isinstance(info, dict):
         raise ShapeError("the export has no session-level info object")
@@ -215,8 +227,9 @@ def read_timing_order(drivers: Path, lane: str) -> str:
     reads empty, never a made-up number.
     """
     try:
-        text = (drivers / ("%s.timing" % lane)).read_text(encoding="utf-8",
-                                                          errors="replace")
+        text = (drivers / ("%s.timing" % lane)).read_text(
+            encoding="utf-8", errors="replace"
+        )
     except OSError:
         return ""
     for line in text.splitlines():
@@ -243,7 +256,7 @@ def session_ids_from_listing(text: str) -> list:
     return out
 
 
-def find_session_id(lane: str, ids: list, get_export: Callable) -> Optional[str]:
+def find_session_id(lane: str, ids: list, get_export: Callable) -> str | None:
     """The most recent session whose worktree directory basename is the lane.
 
     Discovery exports candidates newest-first and stops at the first whose
@@ -265,8 +278,11 @@ def run_opencode(args: list, timeout: int = 180):
     try:
         proc = subprocess.run(
             [OPENCODE_BIN] + list(args),
-            capture_output=True, text=True, encoding="utf-8",
-            errors="replace", timeout=timeout,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
         )
     except (OSError, subprocess.SubprocessError) as exc:
         return None, "could not run %s: %s" % (OPENCODE_BIN, exc)
@@ -274,16 +290,17 @@ def run_opencode(args: list, timeout: int = 180):
 
 
 def _not_read(reason: str) -> int:
-    print("NOT READ: %s. This is not evidence that the run was free." % reason,
-          file=sys.stderr)
+    print(
+        "NOT READ: %s. This is not evidence that the run was free." % reason,
+        file=sys.stderr,
+    )
     return 1
 
 
 def cmd_row(args) -> int:
     rc, out = run_opencode(["session", "list"])
     if rc is None or rc != 0 or not out.strip():
-        return _not_read("`opencode session list` returned nothing (%s)" %
-                         (out or rc))
+        return _not_read("`opencode session list` returned nothing (%s)" % (out or rc))
     ids = session_ids_from_listing(out)
     if not ids:
         return _not_read("`opencode session list` carried no sessions")
@@ -291,22 +308,23 @@ def cmd_row(args) -> int:
     if args.session:
         sid = args.session
     else:
-        sid = find_session_id(args.lane, ids,
-                              lambda i: run_opencode(["export", i])[1])
+        sid = find_session_id(args.lane, ids, lambda i: run_opencode(["export", i])[1])
         if sid is None:
-            return _not_read("no session in the list has a directory named "
-                             "`%s`; it may have fallen off the list, pass "
-                             "--session explicitly" % args.lane)
+            return _not_read(
+                "no session in the list has a directory named "
+                "`%s`; it may have fallen off the list, pass "
+                "--session explicitly" % args.lane
+            )
 
     rc, out = run_opencode(["export", sid])
     if rc is None or rc != 0 or not out.strip():
-        return _not_read("`opencode export %s` returned nothing (%s)" %
-                         (sid, out or rc))
+        return _not_read(
+            "`opencode export %s` returned nothing (%s)" % (sid, out or rc)
+        )
     try:
         fields = parse_export(out)
     except ShapeError as exc:
-        return _not_read("`opencode export %s` could not be parsed: %s" %
-                         (sid, exc))
+        return _not_read("`opencode export %s` could not be parsed: %s" % (sid, exc))
 
     order = read_timing_order(Path(args.drivers), args.lane)
     row = build_row(args.lane, order, fields)
@@ -316,9 +334,12 @@ def cmd_row(args) -> int:
     else:
         print(",".join(ROW_COLUMNS))
         print(render_row(row))
-    print("gross_amount is the API's figure from `opencode export` for session "
-          "%s; it has measured LOW against the Go usage console, which is the "
-          "meter (rules/shared/cost.md)." % sid, file=sys.stderr)
+    print(
+        "gross_amount is the API's figure from `opencode export` for session "
+        "%s; it has measured LOW against the Go usage console, which is the "
+        "meter (rules/shared/cost.md)." % sid,
+        file=sys.stderr,
+    )
     return 0
 
 
@@ -401,86 +422,102 @@ def self_test() -> int:
         checks.append((name, bool(cond)))
 
     fields = parse_export(EXPORT_FIXTURE)
-    want("the export fixture parses to its directory",
-         fields["directory"] == "$HOME/worktrees/example-lane")
-    want("the export fixture parses its provider and model",
-         fields["model"] == "example-provider/example-model")
-    want("the export fixture parses the input token count",
-         fields["input"] == 3200)
-    want("the export fixture parses the output token count",
-         fields["output"] == 1000)
-    want("the export fixture parses the cache read count",
-         fields["cache_read"] == 5000)
-    want("the export fixture parses the cache write (a measured 0)",
-         fields["cache_write"] == 0)
-    want("the export fixture parses its measured cost",
-         fields["cost"] == 0.01)
+    want(
+        "the export fixture parses to its directory",
+        fields["directory"] == "$HOME/worktrees/example-lane",
+    )
+    want(
+        "the export fixture parses its provider and model",
+        fields["model"] == "example-provider/example-model",
+    )
+    want("the export fixture parses the input token count", fields["input"] == 3200)
+    want("the export fixture parses the output token count", fields["output"] == 1000)
+    want("the export fixture parses the cache read count", fields["cache_read"] == 5000)
+    want(
+        "the export fixture parses the cache write (a measured 0)",
+        fields["cache_write"] == 0,
+    )
+    want("the export fixture parses its measured cost", fields["cost"] == 0.01)
     # The fixture instant is 2026-08-30 12:00 UTC, so the local date is the
     # same from UTC-12 to UTC+11; an instant near midnight UTC failed in EDT.
-    want("the created instant is rendered as a local ISO string",
-         fields["created"].startswith("2026-08-30T"))
+    want(
+        "the created instant is rendered as a local ISO string",
+        fields["created"].startswith("2026-08-30T"),
+    )
 
-    want("directory basename is the lane (the join key)",
-         Path(fields["directory"]).name == "example-lane")
+    want(
+        "directory basename is the lane (the join key)",
+        Path(fields["directory"]).name == "example-lane",
+    )
 
     order = read_timing_order_from_text(TIMING_FIXTURE)
-    want("the launcher's order is read from the timing file",
-         order == "sample-order")
-    want("a missing timing file yields an empty order, not a guess",
-         read_timing_order(Path("Z:/does/not/exist"), "nope") == "")
+    want("the launcher's order is read from the timing file", order == "sample-order")
+    want(
+        "a missing timing file yields an empty order, not a guess",
+        read_timing_order(Path("Z:/does/not/exist"), "nope") == "",
+    )
 
     row = build_row("example-lane", order, fields)
-    want("the row is the exact 10-column schema",
-         list(row.keys()) == ROW_COLUMNS)
-    want("the row's order is the launcher's record",
-         row["order"] == "sample-order")
-    want("input renders as the digits, not a float",
-         row["input"] == "3200")
-    want("cache_write renders 0 (a measured zero stays zero)",
-         row["cache_write"] == "0")
-    want("gross_amount renders the endpoint's figure",
-         row["gross_amount"] == "0.01")
-    want("the row's source is endpoint",
-         row["source"] == SOURCE_ENDPOINT)
-    want("render_row is the 10-field CSV line",
-         render_row(row) == ",".join(row[c] for c in ROW_COLUMNS))
+    want("the row is the exact 10-column schema", list(row.keys()) == ROW_COLUMNS)
+    want("the row's order is the launcher's record", row["order"] == "sample-order")
+    want("input renders as the digits, not a float", row["input"] == "3200")
+    want(
+        "cache_write renders 0 (a measured zero stays zero)", row["cache_write"] == "0"
+    )
+    want("gross_amount renders the endpoint's figure", row["gross_amount"] == "0.01")
+    want("the row's source is endpoint", row["source"] == SOURCE_ENDPOINT)
+    want(
+        "render_row is the 10-field CSV line",
+        render_row(row) == ",".join(row[c] for c in ROW_COLUMNS),
+    )
 
     # ---- THE load-bearing pair: a missing field and a real zero must never
     # ---- look alike. "I could not read this" is not "this cost nothing".
     absent_cost = build_row("x", "", dict(fields, cost=None))
     zero_cost = build_row("x", "", dict(fields, cost=0.0))
-    want("a missing cost renders EMPTY, not 0",
-         absent_cost["gross_amount"] == "")
-    want("a measured zero cost renders 0, not empty",
-         zero_cost["gross_amount"] == "0")
-    want("empty and measured-zero render differently",
-         absent_cost["gross_amount"] != zero_cost["gross_amount"])
+    want("a missing cost renders EMPTY, not 0", absent_cost["gross_amount"] == "")
+    want("a measured zero cost renders 0, not empty", zero_cost["gross_amount"] == "0")
+    want(
+        "empty and measured-zero render differently",
+        absent_cost["gross_amount"] != zero_cost["gross_amount"],
+    )
 
     absent_input = build_row("x", "", dict(fields, input=None))
-    want("a missing token count renders EMPTY, not 0",
-         absent_input["input"] == "")
-    want("the real measured cache_write is not collapsed to empty",
-         row["cache_write"] == "0"
-         and build_row("x", "", dict(fields, cache_write=None))["cache_write"] == "")
+    want("a missing token count renders EMPTY, not 0", absent_input["input"] == "")
+    want(
+        "the real measured cache_write is not collapsed to empty",
+        row["cache_write"] == "0"
+        and build_row("x", "", dict(fields, cache_write=None))["cache_write"] == "",
+    )
 
     # ---- session discovery.
     ids = session_ids_from_listing(LISTING_FIXTURE)
-    want("session listing yields the ids in order, header skipped",
-         ids == ["ses_example_01", "ses_example_02"])
-    want("a listing with no sessions yields an empty list",
-         session_ids_from_listing("Session ID\n----\n") == [])
+    want(
+        "session listing yields the ids in order, header skipped",
+        ids == ["ses_example_01", "ses_example_02"],
+    )
+    want(
+        "a listing with no sessions yields an empty list",
+        session_ids_from_listing("Session ID\n----\n") == [],
+    )
 
     found = find_session_id(
-        "example-lane", ids,
-        lambda i: EXPORT_FIXTURE if i == "ses_example_02" else "junk")
-    want("discovery finds the lane by its worktree directory",
-         found == "ses_example_02")
-    want("discovery returns None when no directory matches",
-         find_session_id("no-such-lane", ids,
-                          lambda i: EXPORT_FIXTURE) is None)
+        "example-lane",
+        ids,
+        lambda i: EXPORT_FIXTURE if i == "ses_example_02" else "junk",
+    )
+    want(
+        "discovery finds the lane by its worktree directory", found == "ses_example_02"
+    )
+    want(
+        "discovery returns None when no directory matches",
+        find_session_id("no-such-lane", ids, lambda i: EXPORT_FIXTURE) is None,
+    )
 
-    want("garbage export text is refused, not parsed as a row",
-         _raises(ShapeError, lambda: parse_export("no json here")))
+    want(
+        "garbage export text is refused, not parsed as a row",
+        _raises(ShapeError, lambda: parse_export("no json here")),
+    )
 
     failed = [name for name, ok in checks if not ok]
     for name, ok in checks:
@@ -515,16 +552,25 @@ def main(argv: list) -> int:
     ap = argparse.ArgumentParser(
         prog="run-cost.py",
         description="Report what one driver lane actually cost, in tokens "
-                    "and money, from the opencode export surface.")
+        "and money, from the opencode export surface.",
+    )
     ap.add_argument("--lane", help="the lane slug, e.g. tools-7ba78a")
-    ap.add_argument("--session", default="",
-                    help="skip discovery: export this session id directly")
-    ap.add_argument("--drivers", default=str(PROD_DRIVERS),
-                    help="directory holding state/drivers timing files")
-    ap.add_argument("--json", action="store_true",
-                    help="print the row as one JSON object")
-    ap.add_argument("--self-test", action="store_true",
-                    help="prove the parsers and the empty-not-zero rule")
+    ap.add_argument(
+        "--session", default="", help="skip discovery: export this session id directly"
+    )
+    ap.add_argument(
+        "--drivers",
+        default=str(PROD_DRIVERS),
+        help="directory holding state/drivers timing files",
+    )
+    ap.add_argument(
+        "--json", action="store_true", help="print the row as one JSON object"
+    )
+    ap.add_argument(
+        "--self-test",
+        action="store_true",
+        help="prove the parsers and the empty-not-zero rule",
+    )
     args = ap.parse_args(argv)
 
     if args.self_test:

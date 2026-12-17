@@ -31,19 +31,19 @@ REAL_GH_FIXTURE = (
     '{"description":"An example inventory database. ",'
     '"isArchived":false,"name":"example-inventory-db","repositoryTopics":null},'
     '{"description":"Python wrapper for a public data API: readable names '
-    'instead of raw codes, with batching and rate-limit handling. Installs as '
+    "instead of raw codes, with batching and rate-limit handling. Installs as "
     'example-fred-loader.",'
     '"isArchived":false,"name":"example-fred-loader",'
     '"repositoryTopics":[{"name":"api-wrapper"},{"name":"economics"},'
     '{"name":"fred"},{"name":"python"},{"name":"time-series"}]},'
     '{"description":"Python wrapper for another public data API: readable '
-    'names instead of raw endpoints and codes. Installs as example-census-'
+    "names instead of raw endpoints and codes. Installs as example-census-"
     'loader.",'
     '"isArchived":false,"name":"example-census-loader",'
     '"repositoryTopics":[{"name":"api-wrapper"},{"name":"census"},'
     '{"name":"open-data"},{"name":"python"}]},'
     '{"description":"Python toolkit for empirical research: regressions, '
-    'forecasting, and result output for papers. Installs as example-research-'
+    "forecasting, and result output for papers. Installs as example-research-"
     'toolkit.",'
     '"isArchived":false,"name":"example-research-toolkit",'
     '"repositoryTopics":[{"name":"econometrics"},{"name":"python"},'
@@ -81,13 +81,13 @@ FIXTURE_ACTIVE = {
 
 def parse_repo_list(path):
     """Load the gh repo list JSON from a file into a list of dicts."""
-    with open(path, "r", encoding="utf-8") as f:
+    with open(path, encoding="utf-8") as f:
         return json.load(f)
 
 
 def load_expected(path):
     """Load {archived: [...], active: [...]} from a JSON file as two sets."""
-    with open(path, "r", encoding="utf-8") as f:
+    with open(path, encoding="utf-8") as f:
         data = json.load(f)
     return set(data["archived"]), set(data["active"])
 
@@ -125,18 +125,24 @@ def self_test():
     all_repos = archived | active
     good = []
     for name in sorted(all_repos):
-        good.append({
-            "name": name,
-            "description": "An analysis or a tool" if name in archived else "A working surface",
-            "repositoryTopics": [{"name": "python"}],
-            "isArchived": name in archived,
-        })
-    good.append({
-        "name": "not-in-scope",
-        "description": "should be ignored",
-        "repositoryTopics": [],
-        "isArchived": False,
-    })
+        good.append(
+            {
+                "name": name,
+                "description": "An analysis or a tool"
+                if name in archived
+                else "A working surface",
+                "repositoryTopics": [{"name": "python"}],
+                "isArchived": name in archived,
+            }
+        )
+    good.append(
+        {
+            "name": "not-in-scope",
+            "description": "should be ignored",
+            "repositoryTopics": [],
+            "isArchived": False,
+        }
+    )
     with tempfile.TemporaryDirectory() as tmp:
         path = os.path.join(tmp, "good.json")
         with open(path, "w", encoding="utf-8") as f:
@@ -149,25 +155,32 @@ def self_test():
     # never carry. The three in-scope repos in the sample must parse clean.
     real = json.loads(REAL_GH_FIXTURE)
     names = {r["name"] for r in real}
-    assert {"example-fred-loader", "example-census-loader",
-            "example-research-toolkit"} <= names, names
+    assert {
+        "example-fred-loader",
+        "example-census-loader",
+        "example-research-toolkit",
+    } <= names, names
     for r in real:
         assert isinstance(r.get("isArchived"), bool), r
         assert isinstance(r.get("description"), str), r
         topics = r.get("repositoryTopics")
         assert topics is None or isinstance(topics, list), r
     real_bad = {p.split(":", 1)[0] for p in check_repos(real, archived, active)}
-    assert not ({"example-fred-loader", "example-census-loader",
-                 "example-research-toolkit"} & real_bad), real_bad
+    assert not (
+        {"example-fred-loader", "example-census-loader", "example-research-toolkit"}
+        & real_bad
+    ), real_bad
 
     bad = []
     for name in sorted(all_repos):
-        bad.append({
-            "name": name,
-            "description": "x",
-            "repositoryTopics": [{"name": "python"}],
-            "isArchived": name in archived,
-        })
+        bad.append(
+            {
+                "name": name,
+                "description": "x",
+                "repositoryTopics": [{"name": "python"}],
+                "isArchived": name in archived,
+            }
+        )
     bad[0]["description"] = ""
     bad[1]["repositoryTopics"] = []
     bad[2]["isArchived"] = not bad[2]["isArchived"]
@@ -196,10 +209,14 @@ def main(argv):
         return 0
 
     ap = argparse.ArgumentParser()
-    ap.add_argument("--handle", required=True,
-                    help="GitHub login to list public repos for")
-    ap.add_argument("--expected", required=True,
-                    help="path to a JSON file with archived and active arrays")
+    ap.add_argument(
+        "--handle", required=True, help="GitHub login to list public repos for"
+    )
+    ap.add_argument(
+        "--expected",
+        required=True,
+        help="path to a JSON file with archived and active arrays",
+    )
     args = ap.parse_args(argv)
 
     try:
@@ -210,10 +227,16 @@ def main(argv):
 
     archived, active = load_expected(args.expected)
     gh_repo_list = [
-        "gh", "repo", "list", args.handle,
-        "--visibility", "public",
-        "--limit", "100",
-        "--json", "name,description,repositoryTopics,isArchived",
+        "gh",
+        "repo",
+        "list",
+        args.handle,
+        "--visibility",
+        "public",
+        "--limit",
+        "100",
+        "--json",
+        "name,description,repositoryTopics,isArchived",
     ]
 
     proc = subprocess.run(gh_repo_list, capture_output=True, text=True)
@@ -232,8 +255,10 @@ def main(argv):
             print("FAIL: %s" % p)
         return 1
 
-    print("PASS: %d repos checked (%d archived, %d active)"
-          % (len(archived | active), len(archived), len(active)))
+    print(
+        "PASS: %d repos checked (%d archived, %d active)"
+        % (len(archived | active), len(archived), len(active))
+    )
     return 0
 
 

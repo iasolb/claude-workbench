@@ -12,6 +12,7 @@ WORKBENCH_DEFAULT_BRANCH or pass --base to use another branch.
 
 (2026-10-03: repeated scratch setup motivated automating the lifecycle.)
 """
+
 from __future__ import annotations
 
 import argparse
@@ -23,8 +24,10 @@ import sys
 import tempfile
 from pathlib import Path
 
-ROOT = Path(os.environ.get("SCRATCH_ROOT") or
-            (Path.home() / ".local" / "share" / "claude-workbench" / "scratch")).expanduser()
+ROOT = Path(
+    os.environ.get("SCRATCH_ROOT")
+    or (Path.home() / ".local" / "share" / "claude-workbench" / "scratch")
+).expanduser()
 JOB = re.compile(r"^[a-z0-9][a-z0-9-]{0,60}$")
 
 
@@ -61,14 +64,21 @@ def unlink_links(folder: Path) -> list[str]:
 def make_dir_link(link: Path, target: Path) -> None:
     if os.name == "nt":
         import _winapi
+
         _winapi.CreateJunction(str(target), str(link))
     else:
         link.symlink_to(target, target_is_directory=True)
 
 
 def repo_of(worktree: Path) -> Path | None:
-    result = git("-C", str(worktree), "rev-parse", "--path-format=absolute", "--git-common-dir")
-    return Path(result.stdout.strip()).parent if result.returncode == 0 and result.stdout.strip() else None
+    result = git(
+        "-C", str(worktree), "rev-parse", "--path-format=absolute", "--git-common-dir"
+    )
+    return (
+        Path(result.stdout.strip()).parent
+        if result.returncode == 0 and result.stdout.strip()
+        else None
+    )
 
 
 def refuse(message: str) -> int:
@@ -81,9 +91,13 @@ def new(job: str, repo: Path, base: str = "main", root: Path = ROOT) -> int:
         return refuse("use a lowercase job name containing letters, digits, and dashes")
     _folder, worktree = paths(root, job)
     if worktree.exists():
-        return refuse(f"{worktree} already exists; drop it first or pick another job name")
+        return refuse(
+            f"{worktree} already exists; drop it first or pick another job name"
+        )
     worktree.parent.mkdir(parents=True, exist_ok=True)
-    result = git("-C", str(repo), "worktree", "add", "-b", f"scratch/{job}", str(worktree), base)
+    result = git(
+        "-C", str(repo), "worktree", "add", "-b", f"scratch/{job}", str(worktree), base
+    )
     if result.returncode:
         print(f"scratch: git worktree add failed: {result.stderr.strip()}")
         return 1
@@ -127,13 +141,24 @@ def css(job: str, root: Path = ROOT, build: list[str] | None = None) -> int:
     if result.returncode:
         print(f"scratch: stylesheet build exited {result.returncode}")
         return 1
-    print(f"scratch: stylesheet built in {worktree}; borrowed node_modules link removed")
+    print(
+        f"scratch: stylesheet built in {worktree}; borrowed node_modules link removed"
+    )
     return 0
 
 
 def unique_commits(repo: Path, branch: str) -> int | None:
-    result = git("-C", str(repo), "rev-list", "--count", branch, "--not",
-                 f"--exclude={branch}", "--branches", "--remotes")
+    result = git(
+        "-C",
+        str(repo),
+        "rev-list",
+        "--count",
+        branch,
+        "--not",
+        f"--exclude={branch}",
+        "--branches",
+        "--remotes",
+    )
     value = result.stdout.strip()
     return int(value) if result.returncode == 0 and value.isdigit() else None
 
@@ -184,8 +209,12 @@ def self_test() -> int:
         root = Path(temporary)
         repo, scratch_root = root / "repo", root / "scratch"
         repo.mkdir()
-        for args in (("init", "-q", "-b", "main"), ("config", "user.email", "scratch-self-test"),
-                     ("config", "user.name", "Test User"), ("config", "commit.gpgsign", "false")):
+        for args in (
+            ("init", "-q", "-b", "main"),
+            ("config", "user.email", "scratch-self-test"),
+            ("config", "user.name", "Test User"),
+            ("config", "commit.gpgsign", "false"),
+        ):
             git("-C", str(repo), *args)
         (repo / "base.txt").write_text("base\n", encoding="utf-8")
         git("-C", str(repo), "add", "base.txt")
@@ -194,29 +223,55 @@ def self_test() -> int:
         modules.mkdir()
         sentinel = modules / "keep.js"
         sentinel.write_text("packages\n", encoding="utf-8")
-        want("a scratch worktree gets its own branch",
-             new("demo", repo, root=scratch_root) == 0 and
-             (scratch_root / "demo" / "wt" / "base.txt").is_file())
-        want("a repeated worktree is refused", new("demo", repo, root=scratch_root) == 2)
+        want(
+            "a scratch worktree gets its own branch",
+            new("demo", repo, root=scratch_root) == 0
+            and (scratch_root / "demo" / "wt" / "base.txt").is_file(),
+        )
+        want(
+            "a repeated worktree is refused", new("demo", repo, root=scratch_root) == 2
+        )
         want("a traversal name is refused", new("../bad", repo, root=scratch_root) == 2)
         worktree = scratch_root / "demo" / "wt"
-        build = [sys.executable, "-c", "import pathlib; assert pathlib.Path('node_modules/keep.js').is_file(); pathlib.Path('built.css').write_text('x')"]
-        want("CSS builds while dependencies are temporarily linked",
-             css("demo", root=scratch_root, build=build) == 0 and (worktree / "built.css").is_file())
-        want("the borrowed link is removed and original dependencies survive",
-             not (worktree / "node_modules").exists() and sentinel.is_file())
+        build = [
+            sys.executable,
+            "-c",
+            "import pathlib; assert pathlib.Path('node_modules/keep.js').is_file(); pathlib.Path('built.css').write_text('x')",
+        ]
+        want(
+            "CSS builds while dependencies are temporarily linked",
+            css("demo", root=scratch_root, build=build) == 0
+            and (worktree / "built.css").is_file(),
+        )
+        want(
+            "the borrowed link is removed and original dependencies survive",
+            not (worktree / "node_modules").exists() and sentinel.is_file(),
+        )
         failed_build = [sys.executable, "-c", "raise SystemExit(5)"]
-        want("a failed build is reported and removes the borrowed link",
-             css("demo", root=scratch_root, build=failed_build) == 1 and not (worktree / "node_modules").exists())
+        want(
+            "a failed build is reported and removes the borrowed link",
+            css("demo", root=scratch_root, build=failed_build) == 1
+            and not (worktree / "node_modules").exists(),
+        )
         make_dir_link(worktree / "node_modules", modules)
-        want("a directory link is unlinked without changing its target",
-             unlink_links(worktree) == ["node_modules"] and sentinel.is_file())
+        want(
+            "a directory link is unlinked without changing its target",
+            unlink_links(worktree) == ["node_modules"] and sentinel.is_file(),
+        )
         make_dir_link(worktree / "node_modules", modules)
-        want("drop removes the worktree without following its link",
-             drop("demo", root=scratch_root) == 0 and sentinel.is_file() and not (scratch_root / "demo").exists())
+        want(
+            "drop removes the worktree without following its link",
+            drop("demo", root=scratch_root) == 0
+            and sentinel.is_file()
+            and not (scratch_root / "demo").exists(),
+        )
         want("dropping a missing job is a no-op", drop("ghost", root=scratch_root) == 0)
-        want("a checkout without a CSS build script needs no build", not needs_css(root))
-        (root / "package.json").write_text('{"scripts":{"build:css":"tool"}}', encoding="utf-8")
+        want(
+            "a checkout without a CSS build script needs no build", not needs_css(root)
+        )
+        (root / "package.json").write_text(
+            '{"scripts":{"build:css":"tool"}}', encoding="utf-8"
+        )
         want("a CSS build script is detected", needs_css(root))
     print(f"scratch self-test: {passed}/{checks} checks passed")
     return 0 if passed == checks else 1

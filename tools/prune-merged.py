@@ -23,8 +23,12 @@ from pathlib import Path
 
 
 def git(args: list[str], repo: Path) -> tuple[int, str, str]:
-    result = subprocess.run(["git", "-C", str(repo), *args],
-                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    result = subprocess.run(  # noqa: UP022
+        ["git", "-C", str(repo), *args],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
     return result.returncode, result.stdout, result.stderr
 
 
@@ -45,11 +49,18 @@ def unmerged_report(repo: Path) -> tuple[bool, list[str]]:
     if code:
         return False, [f"git fetch failed: {error.strip()}"]
     default = default_branch(repo)
-    code, output, error = git(["branch", "-r", "--no-merged", f"origin/{default}"], repo)
+    code, output, error = git(
+        ["branch", "-r", "--no-merged", f"origin/{default}"], repo
+    )
     if code:
         return False, [f"git branch query failed: {error.strip()}"]
-    branches = [branch for branch in lines(output)
-                if "->" not in branch and branch != "origin/HEAD" and branch.startswith("origin/")]
+    branches = [
+        branch
+        for branch in lines(output)
+        if "->" not in branch
+        and branch != "origin/HEAD"
+        and branch.startswith("origin/")
+    ]
     if not branches:
         return True, [f"{repo}: no unmerged branches"]
     messages = []
@@ -66,7 +77,9 @@ def unmerged_report(repo: Path) -> tuple[bool, list[str]]:
     return True, messages
 
 
-def prune_repo(repo: Path, apply: bool, extra_protected: set[str] | None = None) -> tuple[bool, list[str]]:
+def prune_repo(
+    repo: Path, apply: bool, extra_protected: set[str] | None = None
+) -> tuple[bool, list[str]]:
     messages = []
     code, _output, error = git(["fetch", "--prune", "origin"], repo)
     if code:
@@ -78,7 +91,9 @@ def prune_repo(repo: Path, apply: bool, extra_protected: set[str] | None = None)
     candidates = set(lines(merged))
 
     # A squash merge is not an ancestor, but git cherry identifies its equivalent patch.
-    code, unmerged, error = git(["branch", "-r", "--no-merged", f"origin/{default}"], repo)
+    code, unmerged, error = git(
+        ["branch", "-r", "--no-merged", f"origin/{default}"], repo
+    )
     if code:
         return False, [f"git branch/no-merged query failed: {error.strip()}"]
     for branch in lines(unmerged):
@@ -94,7 +109,11 @@ def prune_repo(repo: Path, apply: bool, extra_protected: set[str] | None = None)
     protected = {"main", "master", default, *(extra_protected or set())}
     names = set()
     for branch in candidates:
-        if not branch.startswith("origin/") or branch == "origin/HEAD" or "->" in branch:
+        if (
+            not branch.startswith("origin/")
+            or branch == "origin/HEAD"
+            or "->" in branch
+        ):
             continue
         name = branch.removeprefix("origin/")
         if name in protected or name.startswith("archive/"):
@@ -118,8 +137,9 @@ def prune_repo(repo: Path, apply: bool, extra_protected: set[str] | None = None)
 
 
 def _run(args: list[str], cwd: Path | None = None) -> subprocess.CompletedProcess:
-    return subprocess.run(args, cwd=cwd, stdout=subprocess.PIPE,
-                          stderr=subprocess.PIPE, text=True)
+    return subprocess.run(  # noqa: UP022
+        args, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+    )
 
 
 def self_test() -> int:
@@ -135,16 +155,23 @@ def self_test() -> int:
     with tempfile.TemporaryDirectory() as temporary:
         root = Path(temporary)
         origin, clone = root / "origin.git", root / "clone"
-        want(_run(["git", "init", "-q", "--bare", "-b", "main", str(origin)]).returncode == 0,
-             "a bare remote initializes")
-        want(_run(["git", "clone", "-q", str(origin), str(clone)]).returncode == 0,
-             "a working clone is created")
+        want(
+            _run(["git", "init", "-q", "--bare", "-b", "main", str(origin)]).returncode
+            == 0,
+            "a bare remote initializes",
+        )
+        want(
+            _run(["git", "clone", "-q", str(origin), str(clone)]).returncode == 0,
+            "a working clone is created",
+        )
         for key, value in (("user.name", "Test User"), ("user.email", "test-user")):
             _run(["git", "config", key, value], clone)
         (clone / "base.txt").write_text("base\n", encoding="utf-8")
         _run(["git", "add", "base.txt"], clone)
-        want(_run(["git", "commit", "-q", "-m", "base"], clone).returncode == 0,
-             "the default branch has a base commit")
+        want(
+            _run(["git", "commit", "-q", "-m", "base"], clone).returncode == 0,
+            "the default branch has a base commit",
+        )
         _run(["git", "push", "-q", "-u", "origin", "main"], clone)
         _run(["git", "remote", "set-head", "origin", "main"], clone)
 
@@ -180,20 +207,43 @@ def self_test() -> int:
 
         ok, report = prune_repo(clone, False, {"maintenance"})
         text = "\n".join(report)
-        want(ok and "merged-work" in text and "squashed-work" in text,
-             "dry run finds ancestor and squash-merged branches")
-        want("open-work" not in text and "maintenance" not in text and "archive/old" not in text,
-             "unique, configured protected, and archive branches are retained")
+        want(
+            ok and "merged-work" in text and "squashed-work" in text,
+            "dry run finds ancestor and squash-merged branches",
+        )
+        want(
+            "open-work" not in text
+            and "maintenance" not in text
+            and "archive/old" not in text,
+            "unique, configured protected, and archive branches are retained",
+        )
         ok, report = unmerged_report(clone)
-        want(ok and any("open-work has 1 unique commit(s)" in line for line in report),
-             "the unmerged report counts unique commits")
+        want(
+            ok and any("open-work has 1 unique commit(s)" in line for line in report),
+            "the unmerged report counts unique commits",
+        )
         ok, report = prune_repo(clone, True, {"maintenance"})
-        heads = _run(["git", "--git-dir", str(origin), "for-each-ref",
-                      "--format=%(refname:short)", "refs/heads/"]).stdout.splitlines()
-        want(ok and "merged-work" not in heads and "squashed-work" not in heads,
-             "apply removes the two merged branches")
-        want(all(branch in heads for branch in ("main", "open-work", "maintenance", "archive/old")),
-             "apply leaves unmerged and protected branches intact")
+        heads = _run(
+            [
+                "git",
+                "--git-dir",
+                str(origin),
+                "for-each-ref",
+                "--format=%(refname:short)",
+                "refs/heads/",
+            ]
+        ).stdout.splitlines()
+        want(
+            ok and "merged-work" not in heads and "squashed-work" not in heads,
+            "apply removes the two merged branches",
+        )
+        want(
+            all(
+                branch in heads
+                for branch in ("main", "open-work", "maintenance", "archive/old")
+            ),
+            "apply leaves unmerged and protected branches intact",
+        )
     print(f"prune-merged self-test: {checks - failures}/{checks} checks passed")
     return 1 if failures else 0
 
@@ -210,7 +260,11 @@ def main(argv=None) -> int:
         return self_test()
     if not args.repos:
         parser.error("give one or more repository paths")
-    protected = {name.strip() for name in os.environ.get("PRUNE_PROTECTED_BRANCHES", "").split(",") if name.strip()}
+    protected = {
+        name.strip()
+        for name in os.environ.get("PRUNE_PROTECTED_BRANCHES", "").split(",")
+        if name.strip()
+    }
     protected.update(args.protect_branch)
     result = 0
     for name in args.repos:
@@ -219,7 +273,11 @@ def main(argv=None) -> int:
             print(f"{repo}: path does not exist")
             result = 1
             continue
-        ok, messages = unmerged_report(repo) if args.unmerged else prune_repo(repo, args.apply, protected)
+        ok, messages = (
+            unmerged_report(repo)
+            if args.unmerged
+            else prune_repo(repo, args.apply, protected)
+        )
         for message in messages:
             print(message)
         if not ok:
